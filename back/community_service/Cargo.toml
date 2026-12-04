@@ -1,0 +1,29 @@
+[package]
+name = "community_service"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+
+# Asynchronous runtime and web framework
+tokio = { workspace = true, features = ["sync", "time"] }
+axum = { workspace = true, features = ["ws"] }
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+
+# Database
+sqlx.workspace = true
+
+# Data types
+uuid.workspace = true
+chrono.workspace = true
+
+# Observability
+tracing.workspace = true
+
+# Internal libraries
+shared_auth.workspace = true
+shared_contracts.workspace = true
+shared_telemetry.workspace = true

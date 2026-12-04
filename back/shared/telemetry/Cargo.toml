@@ -1,0 +1,10 @@
+[package]
+name = "shared_telemetry"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+
+# Observability
+tracing.workspace = true
+tracing-subscriber.workspace = true

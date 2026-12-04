@@ -1,0 +1,33 @@
+[package]
+name = "auth_service"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+
+# Asynchronous runtime and web framework
+tokio.workspace = true
+axum.workspace = true
+
+# Serialization
+serde.workspace = true
+serde_json.workspace = true
+
+# Database
+sqlx.workspace = true
+
+# Data types
+uuid.workspace = true
+chrono.workspace = true
+
+# Observability
+tracing.workspace = true
+
+# Internal libraries
+shared_auth.workspace = true
+shared_contracts.workspace = true
+shared_telemetry.workspace = true
+
+# Authentication and security
+argon2 = "0.5"
+jsonwebtoken = "9"
