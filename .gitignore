@@ -1,1 +1,10 @@
+# Environment variables
 /.env
+/.env.*
+!.env.example
+
+# Rust Targets
+/back/target/
+/back/auth_service/target/
+/back/chat_service/target/
+/back/community_service/target/

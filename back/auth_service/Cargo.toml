@@ -29,5 +29,5 @@ shared_contracts.workspace = true
 shared_telemetry.workspace = true
 
 # Authentication and security
-argon2 = "0.5"
-jsonwebtoken = "9"
+jsonwebtoken.workspace = true
+argon2 = "0.6.0"
