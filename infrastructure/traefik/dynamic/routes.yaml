@@ -1,0 +1,69 @@
+http:
+  middlewares:
+    strip-api-prefix:
+      stripPrefix:
+        prefixes:
+          - "/api"
+
+  routers:
+    auth-api:
+      rule: "PathPrefix(`/api/auth`)"
+      priority: 100
+      entryPoints:
+        - web
+      middlewares:
+        - strip-api-prefix
+      service: auth-service
+
+    chat-messages-api:
+      rule: "PathRegexp(`^/api/channels/[^/]+/messages`) || PathPrefix(`/api/messages`)"
+      priority: 200
+      entryPoints:
+        - web
+      middlewares:
+        - strip-api-prefix
+      service: chat-service
+
+    community-api:
+      rule: "PathPrefix(`/api/communities`) || PathPrefix(`/api/channels`) || PathPrefix(`/api/invites`)"
+      priority: 100
+      entryPoints:
+        - web
+      middlewares:
+        - strip-api-prefix
+      service: community-service
+
+    community-ws:
+      rule: "PathPrefix(`/ws`)"
+      priority: 150
+      entryPoints:
+        - web
+      service: community-service
+
+    frontend:
+      rule: "PathPrefix(`/`)"
+      priority: 1
+      entryPoints:
+        - web
+      service: frontend-service
+
+  services:
+    auth-service:
+      loadBalancer:
+        servers:
+          - url: "http://auth_service:8001"
+
+    community-service:
+      loadBalancer:
+        servers:
+          - url: "http://community_service:8002"
+
+    chat-service:
+      loadBalancer:
+        servers:
+          - url: "http://chat_service:8003"
+
+    frontend-service:
+      loadBalancer:
+        servers:
+          - url: "http://frontend:80"

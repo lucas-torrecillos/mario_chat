@@ -1,2 +1,75 @@
+name: mario-chat
+
 services:
-  
+  postgres:
+    image: postgres:16-alpine
+    container_name: mario_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mario_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres_admin}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      IDENTITY_DB_NAME: ${IDENTITY_DB_NAME:-identity_db}
+      IDENTITY_DB_USER: ${IDENTITY_DB_USER:-auth_service}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-change_me_identity_db}
+      COMMUNITY_DB_NAME: ${COMMUNITY_DB_NAME:-community_db}
+      COMMUNITY_DB_USER: ${COMMUNITY_DB_USER:-community_service}
+      COMMUNITY_DB_PASSWORD: ${COMMUNITY_DB_PASSWORD:-change_me_community_db}
+      MESSAGING_DB_NAME: ${MESSAGING_DB_NAME:-messaging_db}
+      MESSAGING_DB_USER: ${MESSAGING_DB_USER:-chat_service}
+      MESSAGING_DB_PASSWORD: ${MESSAGING_DB_PASSWORD:-change_me_messaging_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mario_admin} -d ${POSTGRES_DB:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - mario_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: mario_redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - mario_net
+
+  traefik:
+    image: traefik:v3.2
+    container_name: mario_traefik
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-8080}:80"
+      - "${TRAEFIK_DASHBOARD_PORT:-8081}:8080"
+    volumes:
+      - ./infrastructure/traefik/traefik.yaml:/etc/traefik/traefik.yaml:ro
+      - ./infrastructure/traefik/dynamic:/etc/traefik/dynamic:ro
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mario_net
+
+networks:
+  mario_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
