@@ -16,6 +16,11 @@ edition = "2024"
 
 [workspace.dependencies]
 
+#gRPC 
+tonic = "0.12"
+prost = "0.13"
+tonic-build = "0.12"
+
 # Asynchronous runtime
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net"] }
 
@@ -44,3 +49,4 @@ jsonwebtoken = { version = "12.0.0" }
 shared_auth = { path = "shared/auth" }
 shared_contracts = { path = "shared/contracts" }
 shared_telemetry = { path = "shared/telemetry" }
+

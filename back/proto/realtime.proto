@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package realtime.v1;
+
+// Service exposé par ton module Realtime (IA 2)
+service RealtimeService {
+  // Pousser un événement métier (nouveau message, édition, suppression, etc.)
+  rpc PublishEvent(PublishEventRequest) returns (PublishEventResponse);
+
+  // Récupérer le statut de présence d'une liste d'utilisateurs
+  rpc GetPresences(GetPresencesRequest) returns (GetPresencesResponse);
+
+  // Forcer la déconnexion d'un utilisateur (ex: ban, révocation de token)
+  rpc DisconnectUser(DisconnectUserRequest) returns (DisconnectUserResponse);
+}
+
+enum PresenceStatus {
+  PRESENCE_STATUS_UNSPECIFIED = 0;
+  PRESENCE_STATUS_ONLINE = 1;
+  PRESENCE_STATUS_IDLE = 2;
+  PRESENCE_STATUS_DND = 3;
+  PRESENCE_STATUS_OFFLINE = 4;
+}
+
+message PublishEventRequest {
+  // Cible de diffusion : soit un salon, soit un serveur, soit un utilisateur précis
+  oneof target {
+    string channel_id = 1;
+    string guild_id = 2;
+    string user_id = 3;
+  }
+  string event_type = 4;      // ex: "MESSAGE_CREATE", "MESSAGE_UPDATE"
+  bytes payload_json = 5;     // Données sérialisées de l'événement
+  string trace_parent = 6;    // Contexte OpenTelemetry pour lier les traces
+}
+
+message PublishEventResponse {
+  bool delivered = 1;
+}
+
+message GetPresencesRequest {
+  repeated string user_ids = 1;
+}
+
+message UserPresence {
+  string user_id = 1;
+  PresenceStatus status = 2;
+  int64 updated_at_unix = 3;
+}
+
+message GetPresencesResponse {
+  repeated UserPresence presences = 1;
+}
+
+message DisconnectUserRequest {
+  string user_id = 1;
+  string reason = 2;
+}
+
+message DisconnectUserResponse {
+  uint32 sessions_closed = 1;
+}
