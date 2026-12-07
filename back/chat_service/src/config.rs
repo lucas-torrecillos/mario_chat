@@ -4,6 +4,7 @@ use std::error::Error;
 pub struct Config {
     pub host: String, //Host address
     pub port: u16, //Only to save a 4-digit number
+    pub database_url: String, //Database URL
 }
 /* Model for a parameter
 - Ok
@@ -26,7 +27,14 @@ impl Config {
             Err(error) => return Err(error.into()),
         };
 
-        Ok(Self { host, port })
+        //Database URL init
+        let database_url = match env::var("DATABASE_URL") {
+            Ok(value) => value,
+            //Without default init as it just can't work without one set
+            Err(error) => return Err(error.into()),
+        };
+
+        Ok(Self { host, port, database_url })
     }
 
     pub fn address(&self) -> String {
