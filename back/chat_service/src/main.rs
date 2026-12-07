@@ -1,6 +1,7 @@
 use chat_service::api::create_router;
 use chat_service::config::Config;
 use chat_service::database;
+use chat_service::state::AppState;
 use std::process::ExitCode;
 use tokio::net::TcpListener;
 
@@ -15,9 +16,6 @@ async fn main() -> ExitCode {
         }
     };
 
-    //Router call
-    let app = create_router();
-
     // Connect to PostgreSQL (to be shared with Axum)
     let pool = match database::connect(&config.database_url).await {
         Ok(pool) => pool,
@@ -28,6 +26,10 @@ async fn main() -> ExitCode {
     };
     //To confirm the service is connected to the database
     println!("Connected to PostgreSQL");
+
+    //Router call
+    let state = AppState { pool }; //Initialize shared state
+    let app = create_router(state);
 
     //Listener
     let listener = match TcpListener::bind(config.address()).await {
