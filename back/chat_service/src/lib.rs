@@ -1,2 +1,3 @@
 //To expose api to main and later other files if needed
 pub mod api;
+pub mod config;
