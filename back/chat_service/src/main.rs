@@ -1,12 +1,11 @@
 use axum::{Router, routing::get};
+use chat_service::api::create_router;
 use tokio::net::TcpListener;
 
 #[tokio::main]
 async fn main() {
-    //Router
-    let app = Router::new()
-        //See related functions for details
-        .route("/health", get(health));
+    //Router call
+    let app = create_router();
 
     //Listener
     let listener = TcpListener::bind("0.0.0.0:8083")
@@ -20,9 +19,4 @@ async fn main() {
     axum::serve(listener, app)
         .await
         .expect("Chat Service failed");
-}
-
-//Function to check if the microservice is running (for testing)
-async fn health() -> &'static str {
-    "Chat Service is running"
 }
