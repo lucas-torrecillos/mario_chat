@@ -27,6 +27,15 @@ async fn main() -> ExitCode {
     //To confirm the service is connected to the database
     println!("Connected to PostgreSQL");
 
+    //Run database migrations
+    match database::migrate(&pool).await {
+        Ok(()) => println!("Database migrations completed"),
+        Err(error) => {
+            eprintln!("Failed to run database migrations: {error}");
+            return ExitCode::FAILURE;
+        }
+    }
+
     //Router call
     let state = AppState { pool }; //Initialize shared state
     let app = create_router(state);
