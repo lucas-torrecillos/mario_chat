@@ -54,7 +54,7 @@ services:
     restart: unless-stopped
     ports:
       - "${GATEWAY_PORT:-8080}:80"
-      - "${TRAEFIK_DASHBOARD_PORT:-8081}:8080"
+      - "${TRAEFIK_DASHBOARD_PORT:-8090}:8080"
     volumes:
       - ./infrastructure/traefik/traefik.yaml:/etc/traefik/traefik.yaml:ro
       - ./infrastructure/traefik/dynamic:/etc/traefik/dynamic:ro

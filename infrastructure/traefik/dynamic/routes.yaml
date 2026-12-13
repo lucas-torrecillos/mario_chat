@@ -51,17 +51,17 @@ http:
     auth-service:
       loadBalancer:
         servers:
-          - url: "http://auth_service:8001"
+          - url: "http://auth_service:8081"
 
     community-service:
       loadBalancer:
         servers:
-          - url: "http://community_service:8002"
+          - url: "http://community_service:8082"
 
     chat-service:
       loadBalancer:
         servers:
-          - url: "http://chat_service:8003"
+          - url: "http://chat_service:8083"
 
     frontend-service:
       loadBalancer:
