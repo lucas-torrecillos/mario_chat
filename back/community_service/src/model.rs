@@ -25,3 +25,11 @@ pub struct CommunityRow {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
+
+#[derive(Debug, Clone, FromRow)]
+pub struct MemberRow {
+    pub community_id: Uuid,
+    pub user_id: Uuid,
+    pub role: CommunityRole,
+    pub joined_at: DateTime<Utc>,
+}
