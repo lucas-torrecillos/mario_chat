@@ -3,7 +3,6 @@ name = "community_service"
 version.workspace = true
 edition.workspace = true
 
-
 [dependencies]
 # Asynchronous runtime and web framework
 tokio = { workspace = true, features = ["sync", "time"] }
