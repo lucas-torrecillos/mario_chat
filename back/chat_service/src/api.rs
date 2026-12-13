@@ -1,4 +1,4 @@
-use crate::model::Message;
+use crate::model::{Message, ReadState};
 use crate::service;
 use crate::state::AppState;
 use axum::{
@@ -7,7 +7,7 @@ use axum::{
     http::StatusCode,
     routing::{delete, get},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 //Request structures
@@ -20,6 +20,16 @@ struct CreateMessageRequest {
 pub struct GetMessagesQuery {
     pub limit: Option<i64>,
     pub before: Option<Uuid>,
+}
+//For read state
+#[derive(Deserialize)]
+pub struct UpdateReadStateRequest {
+    pub message_id: Uuid,
+}
+//For counting unread messages
+#[derive(Serialize)]
+pub struct UnreadCountResponse {
+    pub unread_count: i64,
 }
 
 //The Router will all endpoints for the service
@@ -35,6 +45,16 @@ pub fn create_router(state: AppState) -> Router {
         .route(
             "/channels/{channel_id}/messages/{message_id}",
             delete(delete_message),
+        )
+        //To interact with the read state of a channel (with connected user)
+        .route(
+            "/channels/{channel_id}/read-state",
+            get(get_read_state).put(update_read_state),
+        )
+        //Count of unread messages for a user in a channel
+        .route(
+            "/channels/{channel_id}/unread-count",
+            get(get_unread_count),
         )
         .with_state(state)
 }
@@ -104,6 +124,66 @@ async fn delete_message(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to delete message",
             )
+        }
+    }
+}
+
+//Get read state by user id and channel id
+async fn get_read_state(
+    State(state): State<AppState>,
+    Path(channel_id): Path<Uuid>,
+) -> Result<Json<Option<ReadState>>, (StatusCode, String)> {
+    //Temporary user ID until auth is done
+    let user_id = Uuid::from_u128(1);
+    match service::get_read_state(&state.pool, user_id, channel_id).await {
+        Ok(read_state) => Ok(Json(read_state)),
+        Err(error) => {
+            eprintln!("Failed to retrieve read state: {error}");
+
+            Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to retrieve read state".to_string(),
+            ))
+        }
+    }
+}
+
+//Get read state by user id and channel id
+async fn update_read_state(
+    State(state): State<AppState>,
+    Path(channel_id): Path<Uuid>,
+    Json(request): Json<UpdateReadStateRequest>,
+) -> Result<Json<ReadState>, (StatusCode, String)> {
+    //Temporary user ID until auth is done
+    let user_id = Uuid::from_u128(1);
+    match service::update_read_state(&state.pool, user_id, channel_id, request.message_id).await {
+        Ok(read_state) => Ok(Json(read_state)),
+        Err(error) => {
+            let status = match error.as_str() {
+                "Message not found" => StatusCode::NOT_FOUND,
+                "Message does not belong to this channel" => StatusCode::BAD_REQUEST,
+                _ => StatusCode::INTERNAL_SERVER_ERROR,
+            };
+            Err((status, error))
+        }
+    }
+}
+
+//Counts unread messages
+async fn get_unread_count(
+    State(state): State<AppState>,
+    Path(channel_id): Path<Uuid>,
+) -> Result<Json<UnreadCountResponse>, (StatusCode, String)> {
+    //Temporary user ID until auth is done
+    let user_id = Uuid::from_u128(1);
+    match service::get_unread_count(&state.pool, user_id, channel_id).await {
+        Ok(unread_count) => Ok(Json(UnreadCountResponse { unread_count })),
+        Err(error) => {
+            eprintln!("Failed to retrieve unread count: {error}");
+            Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to retrieve unread count".to_string(),
+            ))
         }
     }
 }
