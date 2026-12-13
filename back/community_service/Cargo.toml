@@ -24,6 +24,9 @@ chrono.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
+# Auth
+jsonwebtoken.workspace = true
+
 # Internal libraries
 shared_auth.workspace = true
 shared_contracts.workspace = true

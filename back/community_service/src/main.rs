@@ -17,7 +17,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let config = Config::from_env()?;
     let pool = connect_and_migrate(&config.database_url).await?;
-    let state = AppState { pool };
+    let state = AppState {
+        pool,
+        config: config.clone(),
+    };
 
     let listener = TcpListener::bind(&config.address()).await?;
     tracing::info!(address = %config.address(), "Community Service listening");

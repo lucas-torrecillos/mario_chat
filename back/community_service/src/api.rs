@@ -1,3 +1,5 @@
+pub mod communities;
+
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Router, routing::get};
@@ -8,6 +10,7 @@ pub fn create_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
+        .merge(communities::routes())
         .with_state(state)
 }
 
