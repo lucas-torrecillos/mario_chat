@@ -17,8 +17,9 @@ struct CreateMessageRequest {
 }
 
 #[derive(Deserialize)]
-struct GetMessagesQuery {
-    limit: Option<i64>,
+pub struct GetMessagesQuery {
+    pub limit: Option<i64>,
+    pub before: Option<Uuid>,
 }
 
 //The Router will all endpoints for the service
@@ -76,14 +77,13 @@ async fn get_messages(
     Path(channel_id): Path<Uuid>,
     Query(query): Query<GetMessagesQuery>,
 ) -> Result<Json<Vec<Message>>, (StatusCode, String)> {
-    let limit = query.limit.unwrap_or_else(|| 50); //If there are no limits told we init it at 50 by default
-
-    match service::get_messages(&state.pool, channel_id, limit).await {
+    let limit = query.limit.unwrap_or(50); //If there are no limits told we init it at 50 by default
+    match service::get_messages(&state.pool, channel_id, limit, query.before).await {
         Ok(messages) => Ok(Json(messages)),
         Err(error) => {
             let status = match error.as_str() {
-                "Invalid history limit" => StatusCode::BAD_REQUEST, //If it's out the size allowed for the request
-                _ => StatusCode::INTERNAL_SERVER_ERROR, //If it's just not working (all other errors)
+                "Invalid history limit" => StatusCode::BAD_REQUEST,
+                _ => StatusCode::INTERNAL_SERVER_ERROR,
             };
             Err((status, error))
         }

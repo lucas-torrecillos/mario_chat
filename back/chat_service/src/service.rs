@@ -42,13 +42,13 @@ pub async fn get_messages(
     pool: &PgPool,
     channel_id: Uuid,
     limit: i64,
+    before: Option<Uuid>, //
 ) -> Result<Vec<Message>, String> {
     //Checks if the request doesn't ask for too much messages at once
     if limit <= 0 || limit > MAX_HISTORY_LIMIT {
         return Err("Invalid history limit".to_string());
     }
-
-    match repository::get_messages(pool, channel_id, limit).await {
+    match repository::get_messages(pool, channel_id, limit, before).await {
         Ok(messages) => Ok(messages),
         Err(error) => {
             eprintln!("Failed to retrieve messages: {error}");

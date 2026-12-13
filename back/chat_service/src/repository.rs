@@ -25,20 +25,33 @@ pub async fn get_message(pool: &PgPool, message_id: Uuid) -> Result<Option<Messa
         .await
 }
 
-//Get the lasts <limit> messages from a channel
+//Get the lasts <limit> messages from a channel with cursor-based pagination
 pub async fn get_messages(
     pool: &PgPool,
     channel_id: Uuid,
     limit: i64,
+    before: Option<Uuid>,
 ) -> Result<Vec<Message>, sqlx::Error> {
     sqlx::query_as::<_, Message>(
-        "SELECT * FROM messages
-        WHERE channel_id = $1 AND deleted_at IS NULL
-        ORDER BY created_at DESC, id DESC
-        LIMIT $2",
+        "SELECT *
+         FROM messages
+         WHERE channel_id = $1
+         AND deleted_at IS NULL
+         AND (
+             $3::UUID IS NULL
+             OR (created_at, id) < (
+                 SELECT created_at, id
+                 FROM messages
+                 WHERE id = $3
+                 AND channel_id = $1
+             )
+         )
+         ORDER BY created_at DESC, id DESC
+         LIMIT $2",
     )
     .bind(channel_id)
-    .bind(limit) //For safety
+    .bind(limit)
+    .bind(before)//For safety
     .fetch_all(pool)
     .await
 }
@@ -62,7 +75,7 @@ pub async fn delete_message(
     .await
     {
         Ok(result) => result,
-        Err(error) => return Err(error),//Return the error to Result
+        Err(error) => return Err(error), //Return the error to Result
     };
     Ok(result.rows_affected() > 0)
 }
