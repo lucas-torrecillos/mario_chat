@@ -3,11 +3,16 @@ name = "shared_contracts"
 version.workspace = true
 edition.workspace = true
 
+[features]
+default = []
+grpc = ["dep:tonic", "dep:prost"]
+
 [dependencies]
-
-# Serialization
 serde.workspace = true
-
-# Data types
 uuid.workspace = true
 chrono.workspace = true
+tonic = { workspace = true, optional = true }
+prost = { workspace = true, optional = true }
+
+[build-dependencies]
+tonic-build.workspace = true
