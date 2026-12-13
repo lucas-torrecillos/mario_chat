@@ -1,11 +1,11 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use axum::Router;
 use uuid::Uuid;
 
-use crate::dto::{InviteCodeResponse, MemberResponse};
+use crate::dto::{InviteCodeResponse, MemberResponse, UpdateMemberRoleRequest};
 use crate::error::AppError;
 use crate::middleware::auth::AuthUser;
 use crate::service::member_service;
@@ -21,6 +21,10 @@ pub fn routes() -> Router<AppState> {
             post(regenerate_invite),
         )
         .route("/communities/{id}/members", get(list_members))
+        .route(
+            "/communities/{id}/members/{user_id}/role",
+            patch(update_member_role),
+        )
 }
 
 async fn join_public(
@@ -66,4 +70,15 @@ async fn list_members(
 ) -> Result<Json<Vec<MemberResponse>>, AppError> {
     let members = member_service::list_members(&state.pool, id, auth.user_id).await?;
     Ok(Json(members))
+}
+
+async fn update_member_role(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((id, user_id)): Path<(Uuid, Uuid)>,
+    Json(payload): Json<UpdateMemberRoleRequest>,
+) -> Result<Json<MemberResponse>, AppError> {
+    let updated =
+        member_service::update_role(&state.pool, id, user_id, auth.user_id, payload.role).await?;
+    Ok(Json(updated))
 }

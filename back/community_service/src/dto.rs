@@ -2,7 +2,9 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::model::{CommunityRole, CommunityRow, MemberRow};
+use crate::model::{
+    ChannelRow, ChannelType, ChannelVisibility, CommunityRole, CommunityRow, MemberRow,
+};
 
 #[derive(Debug, Deserialize)]
 pub struct CreateCommunityRequest {
@@ -92,4 +94,62 @@ impl From<MemberRow> for MemberResponse {
 pub struct InviteCodeResponse {
     pub community_id: Uuid,
     pub invite_code: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateMemberRoleRequest {
+    pub role: CommunityRole,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateChannelRequest {
+    pub name: String,
+    #[serde(default = "default_channel_type")]
+    pub channel_type: ChannelType,
+    #[serde(default = "default_channel_visibility")]
+    pub visibility: ChannelVisibility,
+    pub position: Option<i32>,
+}
+
+fn default_channel_type() -> ChannelType {
+    ChannelType::Discussion
+}
+
+fn default_channel_visibility() -> ChannelVisibility {
+    ChannelVisibility::Standard
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateChannelRequest {
+    pub name: Option<String>,
+    pub channel_type: Option<ChannelType>,
+    pub visibility: Option<ChannelVisibility>,
+    pub position: Option<i32>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ChannelResponse {
+    pub id: Uuid,
+    pub community_id: Uuid,
+    pub name: String,
+    pub channel_type: ChannelType,
+    pub visibility: ChannelVisibility,
+    pub position: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl From<ChannelRow> for ChannelResponse {
+    fn from(row: ChannelRow) -> Self {
+        Self {
+            id: row.id,
+            community_id: row.community_id,
+            name: row.name,
+            channel_type: row.channel_type,
+            visibility: row.visibility,
+            position: row.position,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        }
+    }
 }

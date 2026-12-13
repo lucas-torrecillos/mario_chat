@@ -120,3 +120,33 @@ pub async fn list_members(
     let rows = member_repo::list_members(pool, community_id).await?;
     Ok(rows.into_iter().map(Into::into).collect())
 }
+
+pub async fn update_role(
+    pool: &PgPool,
+    community_id: Uuid,
+    target_user_id: Uuid,
+    actor_id: Uuid,
+    new_role: CommunityRole,
+) -> Result<MemberResponse, AppError> {
+    let _ = community_repo::get_by_id(pool, community_id).await?;
+
+    let actor = member_repo::get_member(pool, community_id, actor_id)
+        .await?
+        .ok_or_else(|| AppError::Forbidden("Not a member of this community".to_string()))?;
+
+    if actor.role != CommunityRole::Owner {
+        return Err(AppError::Forbidden(
+            "Only the community owner can appoint or revoke moderators".to_string(),
+        ));
+    }
+
+    if target_user_id == actor_id || new_role == CommunityRole::Owner {
+        return Err(AppError::BadRequest(
+            "Cannot assign or modify the owner role".to_string(),
+        ));
+    }
+
+    let updated =
+        member_repo::update_member_role(pool, community_id, target_user_id, new_role).await?;
+    Ok(updated.into())
+}

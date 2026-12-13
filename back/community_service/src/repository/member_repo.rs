@@ -109,6 +109,30 @@ pub async fn find_community_id_by_invite_code(
     Ok(id)
 }
 
+pub async fn update_member_role(
+    pool: &PgPool,
+    community_id: Uuid,
+    user_id: Uuid,
+    role: CommunityRole,
+) -> Result<MemberRow, AppError> {
+    let row = sqlx::query_as::<_, MemberRow>(
+        r#"
+        UPDATE community_members
+        SET role = $3
+        WHERE community_id = $1 AND user_id = $2
+        RETURNING community_id, user_id, role, joined_at
+        "#,
+    )
+    .bind(community_id)
+    .bind(user_id)
+    .bind(role)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Membership not found".to_string()))?;
+
+    Ok(row)
+}
+
 pub async fn update_invite_code(
     pool: &PgPool,
     community_id: Uuid,
