@@ -5,7 +5,7 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::StatusCode,
-    routing::get,
+    routing::{delete, get},
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -24,10 +24,16 @@ struct GetMessagesQuery {
 //The Router will all endpoints for the service
 pub fn create_router(state: AppState) -> Router {
     Router::new()
+        //Get the health of the service
         .route("/health", get(health))
+        //To interact with messages
         .route(
             "/channels/{channel_id}/messages",
             get(get_messages).post(create_message),
+        )
+        .route(
+            "/channels/{channel_id}/messages/{message_id}",
+            delete(delete_message),
         )
         .with_state(state)
 }
@@ -80,6 +86,24 @@ async fn get_messages(
                 _ => StatusCode::INTERNAL_SERVER_ERROR, //If it's just not working (all other errors)
             };
             Err((status, error))
+        }
+    }
+}
+
+//Soft delete a message
+async fn delete_message(
+    State(state): State<AppState>,
+    Path((channel_id, message_id)): Path<(Uuid, Uuid)>,
+) -> (StatusCode, &'static str) {
+    match service::delete_message(&state.pool, channel_id, message_id).await {
+        Ok(true) => (StatusCode::NO_CONTENT, ""),
+        Ok(false) => (StatusCode::NOT_FOUND, "Message not found"),
+        Err(error) => {
+            eprintln!("Failed to delete message: {error}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to delete message",
+            )
         }
     }
 }

@@ -56,3 +56,12 @@ pub async fn get_messages(
         }
     }
 }
+
+//Soft delete a message
+pub async fn delete_message(
+    pool: &PgPool,
+    channel_id: Uuid,
+    message_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    repository::delete_message(pool, channel_id, message_id).await
+}

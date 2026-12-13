@@ -20,8 +20,9 @@ pub async fn create_message(
 //Get message by ID
 pub async fn get_message(pool: &PgPool, message_id: Uuid) -> Result<Option<Message>, sqlx::Error> {
     sqlx::query_as::<_, Message>("SELECT * FROM messages WHERE id = $1 AND deleted_at IS NULL")
-        .bind(message_id)//For safety
-        .fetch_optional(pool).await
+        .bind(message_id) //For safety
+        .fetch_optional(pool)
+        .await
 }
 
 //Get the lasts <limit> messages from a channel
@@ -36,6 +37,32 @@ pub async fn get_messages(
         ORDER BY created_at DESC, id DESC
         LIMIT $2",
     )
-    .bind(channel_id).bind(limit)//For safety
-    .fetch_all(pool).await
+    .bind(channel_id)
+    .bind(limit) //For safety
+    .fetch_all(pool)
+    .await
+}
+
+//Deletion of a message (soft delete so we keep it in the dadabase)
+pub async fn delete_message(
+    pool: &PgPool,
+    channel_id: Uuid,
+    message_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let result = match sqlx::query(
+        "UPDATE messages
+     SET deleted_at = NOW()
+     WHERE id = $1
+     AND channel_id = $2
+     AND deleted_at IS NULL",
+    )
+    .bind(message_id)
+    .bind(channel_id) //For safety
+    .execute(pool)
+    .await
+    {
+        Ok(result) => result,
+        Err(error) => return Err(error),//Return the error to Result
+    };
+    Ok(result.rows_affected() > 0)
 }
