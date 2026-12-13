@@ -27,7 +27,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154" }
 
 # Database
-sqlx = { version = "0.9.1", features = ["runtime-tokio", "postgres", "uuid", "chrono"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "postgres", "uuid", "chrono", "migrate"] }
 
 # Data types
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
