@@ -1,0 +1,58 @@
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::model::Message;
+use crate::repository;
+
+const MAX_MESSAGE_LENGTH: usize = 2000;
+const MAX_HISTORY_LIMIT: i64 = 100;
+
+//Create and add a new message to the database
+pub async fn create_message(
+    pool: &PgPool,
+    channel_id: Uuid,
+    author_id: Uuid,
+    content: &str,
+) -> Result<Message, String> {
+    //Message must have a non-empty content (and not juste spaces)
+    if content.trim().is_empty() {
+        return Err("Message cannot be empty".to_string());
+    }
+    //Message must be under the max lenght
+    if content.chars().count() > MAX_MESSAGE_LENGTH {
+        return Err("Message is too long".to_string());
+    }
+    //If checks passes we create the message
+    match repository::create_message(pool, channel_id, author_id, content).await {
+        Ok(message) => Ok(message),
+        Err(error) => {
+            eprintln!("Failed to create message: {error}");
+            Err("Failed to create message".to_string())
+        }
+    }
+}
+
+//Get message by ID
+pub async fn get_message(pool: &PgPool, message_id: Uuid) -> Result<Option<Message>, sqlx::Error> {
+    repository::get_message(pool, message_id).await
+}
+
+//Get the lasts <limit> messages from a channel
+pub async fn get_messages(
+    pool: &PgPool,
+    channel_id: Uuid,
+    limit: i64,
+) -> Result<Vec<Message>, String> {
+    //Checks if the request doesn't ask for too much messages at once
+    if limit <= 0 || limit > MAX_HISTORY_LIMIT {
+        return Err("Invalid history limit".to_string());
+    }
+
+    match repository::get_messages(pool, channel_id, limit).await {
+        Ok(messages) => Ok(messages),
+        Err(error) => {
+            eprintln!("Failed to retrieve messages: {error}");
+            Err("Failed to retrieve messages".to_string())
+        }
+    }
+}
