@@ -66,6 +66,30 @@ services:
     networks:
       - mario_net
 
+  community_service:
+    build:
+      context: ./back
+      dockerfile: community_service/Dockerfile
+    container_name: mario_community_service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      PORT: ${COMMUNITY_SERVICE_PORT:-8082}
+      DATABASE_URL: postgres://${COMMUNITY_DB_USER:-community_service}:${COMMUNITY_DB_PASSWORD:-change_me_community_db}@postgres:5432/${COMMUNITY_DB_NAME:-community_db}
+      RUST_LOG: ${RUST_LOG:-info,community_service=debug}
+    ports:
+      - "${COMMUNITY_SERVICE_PORT:-8082}:8082"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mario_net
+
 networks:
   mario_net:
     driver: bridge
