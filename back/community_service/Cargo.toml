@@ -3,10 +3,18 @@ name = "community_service"
 version.workspace = true
 edition.workspace = true
 
+
 [dependencies]
 # Asynchronous runtime and web framework
 tokio = { workspace = true, features = ["sync", "time"] }
 axum = { workspace = true, features = ["ws"] }
+
+redis.workspace = true
+
+#gestion connection et session
+dashmap = "6"
+futures-util = "0.3"
+tokio-stream = "0.1"
 
 # gRPC
 tonic.workspace = true
