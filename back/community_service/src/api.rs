@@ -1,5 +1,6 @@
 pub mod channels;
 pub mod communities;
+pub mod internal;
 pub mod members;
 
 use axum::extract::State;
@@ -15,6 +16,7 @@ pub fn create_router(state: AppState) -> Router {
         .merge(communities::routes())
         .merge(members::routes())
         .merge(channels::routes())
+        .merge(internal::routes())
         .with_state(state)
 }
 

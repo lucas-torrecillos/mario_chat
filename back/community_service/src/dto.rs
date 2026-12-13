@@ -153,3 +153,15 @@ impl From<ChannelRow> for ChannelResponse {
         }
     }
 }
+
+#[derive(Debug, Serialize)]
+pub struct ChannelPermissionsResponse {
+    pub community_id: Uuid,
+    pub channel_id: Uuid,
+    pub user_id: Uuid,
+    pub is_member: bool,
+    pub role: Option<CommunityRole>,
+    pub can_read: bool,
+    pub can_post: bool,
+    pub can_moderate_messages: bool,
+}

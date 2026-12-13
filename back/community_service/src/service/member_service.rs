@@ -150,3 +150,43 @@ pub async fn update_role(
         member_repo::update_member_role(pool, community_id, target_user_id, new_role).await?;
     Ok(updated.into())
 }
+
+pub async fn kick_member(
+    pool: &PgPool,
+    community_id: Uuid,
+    target_user_id: Uuid,
+    actor_id: Uuid,
+) -> Result<(), AppError> {
+    let _ = community_repo::get_by_id(pool, community_id).await?;
+
+    if target_user_id == actor_id {
+        return Err(AppError::BadRequest(
+            "Use the leave endpoint instead of kicking yourself".to_string(),
+        ));
+    }
+
+    let actor = member_repo::get_member(pool, community_id, actor_id)
+        .await?
+        .ok_or_else(|| AppError::Forbidden("Not a member of this community".to_string()))?;
+
+    let target = member_repo::get_member(pool, community_id, target_user_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Target user is not a member".to_string()))?;
+
+    match (actor.role, target.role) {
+        (CommunityRole::Owner, CommunityRole::Moderator | CommunityRole::Member) => {}
+        (CommunityRole::Moderator, CommunityRole::Member) => {}
+        (CommunityRole::Moderator, _) => {
+            return Err(AppError::Forbidden(
+                "Moderators can only kick regular members".to_string(),
+            ));
+        }
+        _ => {
+            return Err(AppError::Forbidden(
+                "Insufficient permissions to kick this member".to_string(),
+            ));
+        }
+    }
+
+    member_repo::remove_member(pool, community_id, target_user_id).await
+}
