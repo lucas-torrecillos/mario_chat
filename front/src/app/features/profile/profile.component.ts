@@ -1,32 +1,78 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
+import { getAvatarByKey } from '../../core/models/avatars';
 
 @Component({
   selector: 'app-profile',
   standalone: true,
+  styleUrl: './profile.component.css',
   template: `
+    <div class="top-brand">
+      <span class="brand-badge" aria-hidden="true">M</span>
+      <span>Mario Chat</span>
+    </div>
+
     <section class="profile-card">
-      <h1>Profil</h1>
+      <header class="profile-header">
+        <h1>Profil</h1>
+        <p class="subtitle">Informations de ton compte</p>
+      </header>
 
       @if (authService.currentUser(); as user) {
-        <p><strong>Pseudo :</strong> {{ user.username }}</p>
-        <p><strong>Email :</strong> {{ user.email }}</p>
-        <p><strong>Avatar :</strong> {{ user.avatar_key }}</p>
-        <p><strong>ID :</strong> {{ user.id }}</p>
+        @let avatar = getAvatar(user.avatar_key);
+
+        <div class="avatar-preview">
+          <img
+            class="avatar-img"
+            [src]="avatar.src"
+            [alt]="'Avatar de ' + avatar.label"
+            (error)="onAvatarError($event)"
+          />
+          <span class="avatar-name">{{ avatar.label }}</span>
+        </div>
+
+        <div class="profile-details">
+          <div class="info-row">
+            <span class="info-label">Pseudo</span>
+            <span class="info-value">{{ user.username }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Email</span>
+            <span class="info-value">{{ user.email }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Avatar</span>
+            <span class="info-value">{{ avatar.label }} </span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">ID</span>
+            <span class="info-value">{{ user.id }}</span>
+          </div>
+        </div>
       } @else {
-        <p>Chargement du profil...</p>
+        <p class="loading-text">Chargement du profil...</p>
       }
 
-      <button type="button" (click)="logout()">Se déconnecter</button>
+      <button class="logout-btn" type="button" (click)="logout()">Se déconnecter</button>
     </section>
   `,
 })
 export class ProfileComponent implements OnInit {
   readonly authService = inject(AuthService);
 
+  protected readonly getAvatar = getAvatarByKey;
+
   ngOnInit(): void {
     if (!this.authService.currentUser()) {
       this.authService.loadMe().subscribe();
+    }
+  }
+
+  onAvatarError(event: Event): void {
+    const img = event.target as HTMLImageElement | null;
+    const defaultSrc = getAvatarByKey(null).src;
+    if (img && !img.src.endsWith(defaultSrc)) {
+      img.src = defaultSrc;
     }
   }
 
