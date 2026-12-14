@@ -2,9 +2,10 @@ use std::env;
 use std::error::Error;
 
 pub struct Config {
-    pub host: String, //Host address
-    pub port: u16, //Only to save a 4-digit number
-    pub database_url: String, //Database URL
+    pub host: String,                  //Host address
+    pub port: u16,                     //Only to save a 4-digit number
+    pub database_url: String,          //Database URL
+    pub otlp_endpoint: Option<String>, //Telemetry endpoint
 }
 /* Model for a parameter
 - Ok
@@ -34,7 +35,20 @@ impl Config {
             Err(error) => return Err(error.into()),
         };
 
-        Ok(Self { host, port, database_url })
+        //OpenTelemetry collector endpoint init
+        let otlp_endpoint = match env::var("OTEL_EXPORTER_OTLP_ENDPOINT") {
+            Ok(value) if !value.trim().is_empty() => Some(value),
+            Ok(_) => None,
+            Err(env::VarError::NotPresent) => None,
+            Err(error) => return Err(error.into()),
+        };
+
+        Ok(Self {
+            host,
+            port,
+            database_url,
+            otlp_endpoint,
+        })
     }
 
     pub fn address(&self) -> String {

@@ -1,4 +1,5 @@
 use sqlx::PgPool;
+use tracing::error;
 use uuid::Uuid;
 
 use crate::model::{Message, ReadState};
@@ -26,7 +27,7 @@ pub async fn create_message(
     match repository::create_message(pool, channel_id, author_id, content).await {
         Ok(message) => Ok(message),
         Err(error) => {
-            eprintln!("Failed to create message: {error}");
+            error!(%channel_id,%author_id,%error,"Failed to create message");
             Err("Failed to create message".to_string())
         }
     }
@@ -51,7 +52,7 @@ pub async fn get_messages(
     match repository::get_messages(pool, channel_id, limit, before).await {
         Ok(messages) => Ok(messages),
         Err(error) => {
-            eprintln!("Failed to retrieve messages: {error}");
+            error!(%channel_id,%error,"Failed to retrieve messages");
             Err("Failed to retrieve messages".to_string())
         }
     }
@@ -92,7 +93,7 @@ pub async fn update_read_state(
             return Err("Message not found".to_string());
         }
         Err(error) => {
-            eprintln!("Failed to retrieve message: {error}");
+            error!(%channel_id,%user_id,%message_id,%error,"Failed to retrieve message");
             return Err("Failed to update read state".to_string());
         }
     }
@@ -102,12 +103,12 @@ pub async fn update_read_state(
             Ok(Some(read_state)) => Ok(read_state),
             Ok(None) => Err("Failed to update read state".to_string()),
             Err(error) => {
-                eprintln!("Failed to retrieve read state: {error}");
+                error!(%channel_id,%user_id,%message_id,%error,"Failed to retrieve read state");
                 Err("Failed to retrieve read state".to_string())
             }
         },
         Err(error) => {
-            eprintln!("Failed to update read state: {error}");
+            error!(%channel_id,%user_id,%message_id,%error,"Failed to update read state");
             Err("Failed to update read state".to_string())
         }
     }
