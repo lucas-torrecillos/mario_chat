@@ -1,0 +1,310 @@
+import {Component, OnInit, inject, signal, computed} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {DatePipe} from '@angular/common';
+import {RouterLink} from '@angular/router';
+import {HttpErrorResponse} from '@angular/common/http';
+import {firstValueFrom} from 'rxjs';
+import {AuthService} from '../../core/services/auth.service';
+import {ChatService} from '../../core/services/chat.service';
+import {CommunityService} from '../../core/services/community.service';
+import {Community, Channel, Member} from '../../core/models/community.model';
+import {Message} from '../../core/models/chat.model';
+import {OnDestroy, DestroyRef} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {RealtimeService, RealtimeEvent} from '../../core/services/realtime.service';
+
+@Component({
+    selector: 'app-chat',
+    standalone: true,
+    imports: [FormsModule, DatePipe, RouterLink],
+    templateUrl: './chat.component.html',
+    styleUrl: './chat.component.css',
+})
+export class ChatComponent implements OnInit, OnDestroy {
+    readonly authService = inject(AuthService);
+    private readonly chatService = inject(ChatService);
+    private readonly communityService = inject(CommunityService);
+
+    readonly communities = signal<Community[]>([]);
+    readonly channels = signal<Channel[]>([]);
+    readonly messages = signal<Message[]>([]);
+    readonly members = signal<Member[]>([]);
+
+    readonly selectedCommunity = signal<Community | null>(null);
+    readonly selectedChannel = signal<Channel | null>(null);
+
+    readonly loading = signal(false);
+    readonly sending = signal(false);
+    readonly canJoin = signal(false);
+    readonly errorMessage = signal('');
+
+    private communityRequest = 0;
+    private historyRequest = 0;
+
+    readonly realtimeService = inject(RealtimeService);
+    private readonly destroyRef = inject(DestroyRef);
+    private pendingEvents: RealtimeEvent[] = [];
+
+    messageContent = '';
+
+    //Retrieve the current user's role
+    readonly currentRole = computed(() =>
+        this.members().find(member =>
+            member.user_id === this.authService.currentUser()?.id
+        )?.role
+    );
+
+    //Check moderation permissions
+    readonly canModerate = computed(() =>
+        this.currentRole() === 'owner' || this.currentRole() === 'moderator'
+    );
+
+    //Check message creation permissions
+    readonly canPost = computed(() =>
+        this.selectedChannel() !== null &&
+        (this.selectedChannel()?.channel_type === 'discussion' || this.canModerate())
+    );
+
+    ngOnInit(): void {
+        //Listen for realtime events
+        this.realtimeService.events$
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe(event => this.handleRealtimeEvent(event));
+        //Connect to the realtime server
+        this.realtimeService.connect();
+        void this.loadCommunities();
+    }
+
+    ngOnDestroy(): void {
+        this.realtimeService.disconnect();
+    }
+
+    //Retrieve public communities
+    async loadCommunities(): Promise<void> {
+        try {
+            const response = await firstValueFrom(this.communityService.getCommunities());
+            this.communities.set(response.items);
+            if (response.items.length > 0) {
+                await this.selectCommunity(response.items[0]);
+            }
+        } catch {
+            this.errorMessage.set('Unable to load communities.');
+        }
+    }
+
+    //Select a community and retrieve its channels
+    async selectCommunity(community: Community): Promise<void> {
+        this.realtimeService.watchChannel(null);
+        this.pendingEvents = [];
+        const request = ++this.communityRequest;
+        ++this.historyRequest;
+
+        this.selectedCommunity.set(community);
+        this.selectedChannel.set(null);
+        this.channels.set([]);
+        this.messages.set([]);
+        this.members.set([]);
+        this.canJoin.set(false);
+        this.errorMessage.set('');
+        this.loading.set(false);
+
+        try {
+            const channels = await firstValueFrom(
+                this.communityService.getChannels(community.id)
+            );
+
+            const members = await firstValueFrom(
+                this.communityService.getMembers(community.id)
+            );
+
+            if (request !== this.communityRequest) return;
+
+            this.channels.set(channels);
+            this.members.set(members);
+
+            if (channels.length > 0) {
+                await this.selectChannel(channels[0]);
+            }
+        } catch (error) {
+            if (request !== this.communityRequest) return;
+
+            if (error instanceof HttpErrorResponse && error.status === 403) {
+                this.canJoin.set(community.is_public);
+            } else {
+                this.errorMessage.set('Unable to load community.');
+            }
+        }
+    }
+
+    //Join the selected public community
+    async joinCommunity(): Promise<void> {
+        const community = this.selectedCommunity();
+        if (!community) return;
+
+        try {
+            await firstValueFrom(this.communityService.joinCommunity(community.id));
+
+            if (this.selectedCommunity()?.id === community.id) {
+                await this.selectCommunity(community);
+            }
+        } catch {
+            this.errorMessage.set('Unable to join community.');
+        }
+    }
+
+    //Select a channel and retrieve its messages
+    async selectChannel(channel: Channel): Promise<void> {
+        const request = ++this.historyRequest;
+
+        this.selectedChannel.set(channel);
+        this.messages.set([]);
+        this.messageContent = '';
+        this.errorMessage.set('');
+        this.loading.set(true);
+        this.pendingEvents = [];
+        this.realtimeService.watchChannel(channel.id);
+        try {
+            const messages = await firstValueFrom(this.chatService.getMessages(channel.id));
+            //Display messages in chronological order
+            if (request === this.historyRequest) {
+                this.messages.set([...messages].reverse());
+
+                for (const event of this.pendingEvents) {
+                    this.applyRealtimeEvent(event);
+                }
+
+                this.pendingEvents = [];
+            }
+        } catch {
+            if (request === this.historyRequest) {
+                this.errorMessage.set('Unable to load messages.');
+            }
+        } finally {
+            if (request === this.historyRequest) {
+                this.loading.set(false);
+            }
+        }
+    }
+
+    //Send a new message
+    async sendMessage(): Promise<void> {
+        const channel = this.selectedChannel();
+        const content = this.messageContent.trim();
+
+        if (!channel || !content || !this.canPost() || this.sending()) return;
+
+        this.sending.set(true);
+        this.errorMessage.set('');
+
+        try {
+            const message = await firstValueFrom(
+                this.chatService.createMessage(channel.id, {content})
+            );
+
+            if (this.selectedChannel()?.id === channel.id) {
+                this.messages.update(messages =>
+                    messages.some(existing => existing.id === message.id)
+                        ? messages
+                        : [...messages, message]
+                );
+
+                this.messageContent = '';
+            }
+        } catch {
+            this.errorMessage.set('Unable to send message.');
+        } finally {
+            this.sending.set(false);
+        }
+    }
+
+    //Check message deletion permissions
+    canDelete(message: Message): boolean {
+        return message.author_id === this.authService.currentUser()?.id ||
+            this.canModerate();
+    }
+
+    //Delete a message
+    async deleteMessage(message: Message): Promise<void> {
+        if (!this.canDelete(message)) return;
+
+        try {
+            await firstValueFrom(
+                this.chatService.deleteMessage(message.channel_id, message.id)
+            );
+
+            this.messages.update(messages =>
+                messages.filter(existing => existing.id !== message.id)
+            );
+        } catch {
+            this.errorMessage.set('Unable to delete message.');
+        }
+    }
+
+    //Display the author's identity
+    getAuthorName(authorId: string): string {
+        const user = this.authService.currentUser();
+
+        if (user?.id === authorId) {
+            return user.username;
+        }
+
+        return `User ${authorId.slice(0, 8)}`;
+    }
+
+    //Reload the selected channel
+    refreshMessages(): void {
+        const channel = this.selectedChannel();
+
+        if (channel) {
+            void this.selectChannel(channel);
+        }
+    }
+
+    logout(): void {
+        this.authService.logout();
+    }
+
+
+    //Handle incoming realtime events
+    private handleRealtimeEvent(event: RealtimeEvent): void {
+        if (event.type !== 'MessageCreate' && event.type !== 'MessageDelete') {
+            return;
+        }
+
+        if (event.payload.channel_id !== this.selectedChannel()?.id) {
+            return;
+        }
+
+        if (this.loading()) {
+            this.pendingEvents.push(event);
+            return;
+        }
+
+        this.applyRealtimeEvent(event);
+    }
+
+//Update the local message history
+    private applyRealtimeEvent(event: RealtimeEvent): void {
+        switch (event.type) {
+            case 'MessageCreate': {
+                const message: Message = {
+                    ...event.payload,
+                    deleted_at: null,
+                };
+                this.messages.update(messages =>
+                    messages.some(existing => existing.id === message.id)
+                        ? messages
+                        : [...messages, message]
+                );
+                break;
+            }
+            case 'MessageDelete':
+                this.messages.update(messages =>
+                    messages.filter(message =>
+                        message.id !== event.payload.message_id
+                    )
+                );
+                break;
+        }
+    }
+}

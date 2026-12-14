@@ -1,0 +1,156 @@
+<div class="chat-layout">
+
+    <!--Community sidebar-->
+    <aside class="communities">
+        <div class="brand">M</div>
+
+        <hr/>
+
+        @for (community of communities(); track community.id) {
+            <button
+                    class="community-button"
+                    [class.selected]="selectedCommunity()?.id === community.id"
+                    [title]="community.name"
+                    (click)="selectCommunity(community)">
+                {{ community.name.slice(0, 2).toUpperCase() }}
+            </button>
+        }
+    </aside>
+
+    <!--Channel sidebar-->
+    <aside class="channels">
+
+        <header class="sidebar-header">
+            {{ selectedCommunity()?.name || 'Mario Chat' }}
+        </header>
+
+        <div class="channel-list">
+            <h3>TEXT CHANNELS</h3>
+
+            @for (channel of channels(); track channel.id) {
+                <button
+                        class="channel-button"
+                        [class.selected]="selectedChannel()?.id === channel.id"
+                        (click)="selectChannel(channel)">
+                    # {{ channel.name }}
+                </button>
+            }
+        </div>
+
+        <!--Connected user-->
+        <div class="user-panel">
+            <div class="user-name">
+                {{ authService.currentUser()?.username }}
+            </div>
+
+            <a routerLink="/profile">Profile</a>
+
+            <button (click)="logout()">Logout</button>
+        </div>
+
+    </aside>
+
+    <!--Main messaging area-->
+    <main class="conversation">
+        <header class="conversation-header">
+            <span># {{ selectedChannel()?.name || 'Welcome' }}</span>
+            <button (click)="refreshMessages()" [disabled]="!selectedChannel()">
+                Refresh
+            </button>
+            <span class="realtime-status"
+                  [class.online]="realtimeService.connected()">{{ realtimeService.connected() ? 'Connected' : 'Disconnected' }}</span>
+        </header>
+        @if (errorMessage()) {
+            <div class="error-message">
+                {{ errorMessage() }}
+            </div>
+        }
+        @if (canJoin()) {
+            <div class="empty-state">
+                <h2>{{ selectedCommunity()?.name }}</h2>
+                <p>Join this community to access its channels.</p>
+                <button class="send-button" (click)="joinCommunity()">
+                    Join community
+                </button>
+            </div>
+        } @else if (selectedChannel()) {
+            <div class="message-list">
+                @if (loading()) {
+                    <p>Loading messages...</p>
+                } @else {
+                    @if (messages().length === 0) {
+                        <div class="empty-state">
+                            <h2>Welcome to #{{ selectedChannel()?.name }}</h2>
+                            <p>This is the beginning of the conversation.</p>
+                        </div>
+                    }
+
+                    @for (message of messages(); track message.id) {
+                        <article class="message">
+
+                            <div class="avatar">
+                                {{ getAuthorName(message.author_id).charAt(0).toUpperCase() }}
+                            </div>
+
+                            <div class="message-body">
+                                <div class="message-header">
+                                    <strong>{{ getAuthorName(message.author_id) }}</strong>
+
+                                    <time>{{ message.created_at | date:'short' }}</time>
+
+                                    @if (canDelete(message)) {
+                                        <button
+                                                class="delete-button"
+                                                (click)="deleteMessage(message)">
+                                            Delete
+                                        </button>
+                                    }
+                                </div>
+
+                                <div class="message-content">
+                                    {{ message.content }}
+                                </div>
+                            </div>
+
+                        </article>
+                    }
+                }
+
+            </div>
+
+            <!--Message input-->
+            @if (canPost()) {
+                <form class="message-form" (ngSubmit)="sendMessage()">
+
+                    <input
+                            type="text"
+                            name="message"
+                            [(ngModel)]="messageContent"
+                            [placeholder]="'Message #' + selectedChannel()?.name"
+                            maxlength="2000"
+                            autocomplete="off"
+                            [disabled]="sending() || loading()"
+                    />
+
+                    <button
+                            class="send-button"
+                            type="submit"
+                            [disabled]="sending() || loading() || !messageContent.trim()">
+                        Send
+                    </button>
+
+                </form>
+            } @else {
+                <p class="readonly-notice">This channel is read-only.</p>
+            }
+
+        } @else {
+            <div class="empty-state">
+                <h2>Welcome to Mario Chat!</h2>
+                <p>Select a community and a channel.</p>
+            </div>
+        }
+
+    </main>
+
+</div>

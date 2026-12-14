@@ -115,7 +115,7 @@ export class RegisterComponent {
       })
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
-        next: () => this.router.navigate(['/profile']),
+            next: () => this.router.navigate(['/chat']),
         error: (err) => {
           this.errorMessage.set(
             err?.error?.message ?? "Erreur lors de l'inscription."
