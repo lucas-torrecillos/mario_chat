@@ -6,6 +6,11 @@ pub struct Config {
     pub port: u16,                     //Only to save a 4-digit number
     pub database_url: String,          //Database URL
     pub otlp_endpoint: Option<String>, //Telemetry endpoint
+
+    //JWT auth
+    pub jwt_public_key_pem: String,
+    pub jwt_issuer: String,
+    pub jwt_audience: String,
 }
 /* Model for a parameter
 - Ok
@@ -43,11 +48,29 @@ impl Config {
             Err(error) => return Err(error.into()),
         };
 
+        //JWT public key import
+        let jwt_public_key_pem = env::var("JWT_PUBLIC_KEY_PEM")?;
+        //JWT issuer import
+        let jwt_issuer = match env::var("JWT_ISSUER") {
+            Ok(value) => value,
+            Err(env::VarError::NotPresent) => "mario-chat-auth".to_string(),
+            Err(error) => return Err(error.into()),
+        };
+        //JWT audience import
+        let jwt_audience = match env::var("JWT_AUDIENCE") {
+            Ok(value) => value,
+            Err(env::VarError::NotPresent) => "mario-chat-services".to_string(),
+            Err(error) => return Err(error.into()),
+        };
+
         Ok(Self {
             host,
             port,
             database_url,
             otlp_endpoint,
+            jwt_public_key_pem,
+            jwt_issuer,
+            jwt_audience,
         })
     }
 
