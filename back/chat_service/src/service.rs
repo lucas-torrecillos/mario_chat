@@ -63,8 +63,9 @@ pub async fn delete_message(
     pool: &PgPool,
     channel_id: Uuid,
     message_id: Uuid,
+    user_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    repository::delete_message(pool, channel_id, message_id).await
+    repository::delete_message(pool, channel_id, message_id, user_id).await
 }
 
 //Get read state by user id and channel id

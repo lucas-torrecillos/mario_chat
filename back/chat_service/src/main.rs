@@ -7,6 +7,8 @@ use std::process::ExitCode;
 use tokio::net::TcpListener;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
+use shared_auth::JwtValidator;
+use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -32,6 +34,17 @@ async fn main() -> ExitCode {
         }
     };
 
+    //Initialize JWT validator
+    let jwt_validator = match JwtValidator::new(&config.jwt_public_key_pem, &config.jwt_issuer, &config.jwt_audience) {
+        Ok(validator) => Arc::new(validator),
+        Err(error) => {
+            error!("Failed to initialize JWT validator: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    //To confirm the JWT validator is initialized
+    info!("JWT validator initialized");
+
     // Connect to PostgreSQL (to be shared with Axum)
     let pool = match database::connect(&config.database_url).await {
         Ok(pool) => pool,
@@ -53,7 +66,10 @@ async fn main() -> ExitCode {
     }
 
     //Router call
-    let state = AppState { pool }; //Initialize shared state
+    let state = AppState {//Initialize shared state
+        pool,
+        jwt_validator,
+    };
     let app = create_router(state);
 
     //Listener
