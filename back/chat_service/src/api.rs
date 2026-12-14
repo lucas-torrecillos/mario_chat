@@ -78,6 +78,7 @@ async fn create_message(
     Path(channel_id): Path<Uuid>,
     Json(request): Json<CreateMessageRequest>,
 ) -> Result<(StatusCode, Json<Message>), (StatusCode, String)> {
+    require_post_permission(&state, channel_id, user.user_id).await?;
     let author_id = user.user_id; //Importing ID from auth
     match service::create_message(&state.pool, channel_id, author_id, &request.content).await {
         Ok(message) => Ok((StatusCode::CREATED, Json(message))),
@@ -204,6 +205,20 @@ async fn require_read_permission(
         .map_err(|(status, message)| (status, message.to_string()))?;
     if !permissions.can_read {
         return Err((StatusCode::FORBIDDEN, "You cannot access this channel".to_string(),));
+    }
+    Ok(())
+}
+
+//Verify that the authenticated user can post messages
+async fn require_post_permission(
+    state: &AppState,
+    channel_id: Uuid,
+    user_id: Uuid,
+) -> Result<(), (StatusCode, String)> {
+    let permissions = community::check_permissions(state, channel_id, user_id).await
+        .map_err(|(status, message)| (status, message.to_string()))?;
+    if !permissions.can_post {
+        return Err((StatusCode::FORBIDDEN, "You cannot post messages in this channel".to_string(),));
     }
     Ok(())
 }
