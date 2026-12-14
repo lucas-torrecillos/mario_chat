@@ -1,7 +1,4 @@
 import {Component, OnInit, inject, signal, computed} from '@angular/core';
-import {FormsModule} from '@angular/forms';
-import {DatePipe} from '@angular/common';
-import {RouterLink} from '@angular/router';
 import {HttpErrorResponse} from '@angular/common/http';
 import {firstValueFrom} from 'rxjs';
 import {AuthService} from '../../core/services/auth.service';
@@ -12,11 +9,22 @@ import {Message} from '../../core/models/chat.model';
 import {OnDestroy, DestroyRef} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {RealtimeService, RealtimeEvent} from '../../core/services/realtime.service';
+import {CommunitySidebarComponent} from './components/community-sidebar/community-sidebar.component';
+import {ChannelSidebarComponent} from './components/channel-sidebar/channel-sidebar.component';
+import {UserPanelComponent} from './components/user-panel/user-panel.component';
+import {MessageListComponent} from './components/message-list/message-list.component';
+import {MessageInputComponent} from './components/message-input/message-input.component';
 
 @Component({
     selector: 'app-chat',
     standalone: true,
-    imports: [FormsModule, DatePipe, RouterLink],
+    imports: [
+        CommunitySidebarComponent,
+        ChannelSidebarComponent,
+        UserPanelComponent,
+        MessageListComponent,
+        MessageInputComponent,
+    ],
     templateUrl: './chat.component.html',
     styleUrl: './chat.component.css',
 })

@@ -1,0 +1,25 @@
+<header class="sidebar-header">
+    {{ communityName() }}
+</header>
+
+<div class="channel-list">
+    <h3>TEXT CHANNELS</h3>
+
+    @for (channel of channels(); track channel.id) {
+        <button
+                class="channel-button"
+                [class.selected]="selectedChannelId() === channel.id"
+                [class.unread]="unreadCounts()[channel.id] > 0"
+                (click)="channelSelected.emit(channel)">
+
+            <span># {{ channel.name }}</span>
+
+            @if (unreadCounts()[channel.id] > 0) {
+                <span class="unread-badge">
+          {{ unreadCounts()[channel.id] }}
+        </span>
+            }
+
+        </button>
+    }
+</div>

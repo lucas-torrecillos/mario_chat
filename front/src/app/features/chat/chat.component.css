@@ -3,6 +3,7 @@
     width: 100%;
 }
 
+/* Main chat layout */
 .chat-layout {
     display: grid;
     grid-template-columns: 72px 240px minmax(0, 1fr);
@@ -12,11 +13,9 @@
     overflow: hidden;
 }
 
-button, input {
-    font: inherit;
-}
-
+/* Common button configuration */
 button {
+    font: inherit;
     border: none;
     cursor: pointer;
     color: inherit;
@@ -27,115 +26,12 @@ button:disabled {
     cursor: not-allowed;
 }
 
-/* Community sidebar */
-.communities {
-    background: #1e1f22;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 0;
-    overflow-y: auto;
-}
-
-.brand, .community-button {
-    width: 48px;
-    height: 48px;
-    border-radius: 16px;
-    display: grid;
-    place-items: center;
-    font-weight: bold;
-    flex-shrink: 0;
-}
-
-.brand {
-    background: var(--mario-red);
-    font-size: 26px;
-}
-
-.community-button {
-    background: #35373c;
-}
-
-.community-button:hover,
-.community-button.selected {
-    background: var(--mario-red);
-}
-
-.communities hr {
-    width: 32px;
-    border: 1px solid #35373c;
-}
-
-/* Channel sidebar */
+/* Channel sidebar container */
 .channels {
     background: #2b2d31;
     display: flex;
     flex-direction: column;
     min-height: 0;
-}
-
-.sidebar-header,
-.conversation-header {
-    padding: 16px;
-    min-height: 56px;
-    border-bottom: 1px solid #202225;
-    font-weight: bold;
-}
-
-.channel-list {
-    padding: 12px;
-    flex: 1;
-    overflow-y: auto;
-}
-
-.channel-list h3 {
-    font-size: 12px;
-    color: var(--discord-text-muted);
-}
-
-.channel-button {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    padding: 10px;
-    margin-bottom: 4px;
-    border-radius: 5px;
-    text-align: left;
-    background: transparent;
-    color: var(--discord-text-muted);
-}
-
-.channel-button:hover,
-.channel-button.selected {
-    background: #404249;
-    color: white;
-}
-
-.user-panel {
-    background: #232428;
-    padding: 12px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-}
-
-.user-name {
-    width: 100%;
-    font-weight: bold;
-}
-
-.user-panel a {
-    color: var(--discord-link);
-}
-
-.user-panel button,
-.conversation-header button {
-    background: #404249;
-    border-radius: 5px;
-    padding: 6px 12px;
 }
 
 /* Main conversation */
@@ -146,86 +42,34 @@ button:disabled {
     min-height: 0;
 }
 
+/* Conversation header */
 .conversation-header {
+    padding: 16px;
+    min-height: 56px;
+    border-bottom: 1px solid #202225;
+    font-weight: bold;
     display: flex;
     align-items: center;
     justify-content: space-between;
 }
 
-.message-list {
-    flex: 1;
-    overflow-y: auto;
-    padding: 20px;
+.conversation-header button {
+    background: #404249;
+    border-radius: 5px;
+    padding: 6px 12px;
 }
 
-.message {
-    display: flex;
-    gap: 12px;
-    padding: 12px 8px;
+/* Realtime connection status */
+.realtime-status {
+    font-size: 12px;
+    color: #ed4245;
 }
 
-.message:hover {
-    background: #2e3035;
+.realtime-status.online {
+    color: #23a55a;
 }
 
-.avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: var(--mario-red);
-    display: grid;
-    place-items: center;
-    font-weight: bold;
-    flex-shrink: 0;
-}
-
-.message-body {
-    flex: 1;
-    min-width: 0;
-}
-
-.message-header {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-}
-
-.message-header time {
-    color: var(--discord-text-muted);
-    font-size: 11px;
-}
-
-.message-content {
-    color: #dbdee1;
-    margin-top: 5px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-.delete-button {
-    background: transparent;
-    color: var(--discord-danger);
-    margin-left: auto;
-}
-
-/* Message input */
-.message-form {
-    display: flex;
-    gap: 10px;
-    padding: 16px;
-}
-
-.message-form input {
-    flex: 1;
-    min-width: 0;
-    background: #383a40;
-    color: white;
-    border: none;
-    border-radius: 8px;
-    padding: 14px;
-}
-
+/* Community joining button */
 .send-button {
     background: var(--mario-red);
     padding: 10px 20px;
@@ -237,47 +81,15 @@ button:disabled {
     background: var(--mario-red-hover);
 }
 
+/* Empty state */
 .empty-state {
     margin: auto;
     padding: 24px;
     text-align: center;
 }
 
-.error-message,
-.readonly-notice {
+/* Error messages */
+.error-message {
     padding: 12px 20px;
     color: var(--discord-danger);
-}
-
-.realtime-status {
-    font-size: 12px;
-    color: #ed4245;
-}
-
-.realtime-status.online {
-    color: #23a55a;
-}
-
-/* Typing indicator */
-.typing-indicator {
-    min-height: 18px;
-    padding: 4px 20px;
-    font-size: 12px;
-    color: var(--discord-text-muted);
-    font-style: italic;
-}
-
-.channel-button.unread {
-    color: white;
-    font-weight: bold;
-}
-
-.unread-badge {
-    background: var(--mario-red);
-    color: white;
-    border-radius: 12px;
-    min-width: 20px;
-    padding: 2px 6px;
-    font-size: 11px;
-    text-align: center;
 }

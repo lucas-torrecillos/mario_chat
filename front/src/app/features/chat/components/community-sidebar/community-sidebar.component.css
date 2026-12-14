@@ -1,0 +1,136 @@
+/* Community sidebar layout */
+:host {
+    background: #1e1f22;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+/* Community icons */
+.brand, .community-button {
+    width: 48px;
+    height: 48px;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    font-weight: bold;
+    flex-shrink: 0;
+}
+
+.brand {
+    background: var(--mario-red);
+    font-size: 26px;
+}
+
+.community-button {
+    background: #35373c;
+    border: none;
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+    font-weight: bold;
+}
+
+.community-button:hover,
+.community-button.selected {
+    background: var(--mario-red);
+}
+
+/* Sidebar separator */
+hr {
+    width: 32px;
+    border: 1px solid #35373c;
+}
+
+/* Community creation button */
+.create-button {
+    color: #23a55a;
+    font-size: 26px;
+}
+
+.create-button:hover {
+    background: #23a55a;
+    color: white;
+}
+
+/* Modal background */
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.65);
+    display: grid;
+    place-items: center;
+    z-index: 1000;
+}
+
+/* Community creation modal */
+.modal {
+    width: min(440px, 90vw);
+    background: #313338;
+    color: white;
+    padding: 24px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.modal h2 {
+    margin: 0 0 12px;
+}
+
+.modal label {
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.modal input,
+.modal textarea {
+    background: #1e1f22;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 12px;
+    font: inherit;
+}
+
+.modal textarea {
+    min-height: 100px;
+    resize: vertical;
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.modal-actions button {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 6px;
+    color: white;
+    cursor: pointer;
+    font: inherit;
+}
+
+.cancel-button {
+    background: #404249;
+}
+
+.confirm-button {
+    background: var(--mario-red);
+}
+
+.modal-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.creation-error {
+    color: var(--discord-danger);
+}

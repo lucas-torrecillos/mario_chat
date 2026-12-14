@@ -1,0 +1,66 @@
+/* Channel sidebar layout */
+:host {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+/* Community name */
+.sidebar-header {
+    padding: 16px;
+    min-height: 56px;
+    border-bottom: 1px solid #202225;
+    font-weight: bold;
+}
+
+/* Channel list */
+.channel-list {
+    padding: 12px;
+    flex: 1;
+    overflow-y: auto;
+}
+
+.channel-list h3 {
+    font-size: 12px;
+    color: var(--discord-text-muted);
+}
+
+/* Channel buttons */
+.channel-button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 4px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+    background: transparent;
+    color: var(--discord-text-muted);
+}
+
+.channel-button:hover,
+.channel-button.selected {
+    background: #404249;
+    color: white;
+}
+
+/* Unread message counters */
+.channel-button.unread {
+    color: white;
+    font-weight: bold;
+}
+
+.unread-badge {
+    background: var(--mario-red);
+    color: white;
+    border-radius: 12px;
+    min-width: 20px;
+    padding: 2px 6px;
+    font-size: 11px;
+    text-align: center;
+}
