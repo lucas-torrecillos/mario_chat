@@ -90,6 +90,40 @@ services:
     networks:
       - mario_net
 
+  auth_service:
+    build:
+      context: ./back
+      dockerfile: auth_service/Dockerfile
+    container_name: mario_auth_service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      AUTH_HTTP_ADDR: 0.0.0.0:8081
+      DATABASE_URL: postgres://${IDENTITY_DB_USER:-auth_service}:${IDENTITY_DB_PASSWORD:-change_me_identity_db}@postgres:5432/${IDENTITY_DB_NAME:-identity_db}
+      REDIS_URL: redis://redis:6379
+      JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM}
+      RUST_LOG: ${RUST_LOG:-info,auth_service=debug}
+    ports:
+      - "${AUTH_SERVICE_PORT:-8081}:8081"
+    networks:
+      - mario_net
+    
+  frontend:
+    build:
+      context: ./front
+      dockerfile: Dockerfile
+    container_name: mario_frontend
+    restart: unless-stopped
+    networks:
+      - mario_net
+
+
+
 networks:
   mario_net:
     driver: bridge
