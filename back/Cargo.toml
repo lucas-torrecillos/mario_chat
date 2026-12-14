@@ -16,6 +16,7 @@ edition = "2024"
 
 [workspace.dependencies]
 
+redis = { version = "0.27", features = ["tokio-comp", "connection-manager", "aio"] }
 #gRPC 
 tonic = "0.12"
 prost = "0.13"
