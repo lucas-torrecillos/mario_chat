@@ -14,7 +14,7 @@ async fn main() -> ExitCode {
     let config = match Config::from_env() {
         Ok(config) => config,
         Err(error) => {
-            error!("Failed to load configuration: {error}");
+            eprintln!("Failed to load configuration: {error}");
             return ExitCode::FAILURE;
         }
     };
