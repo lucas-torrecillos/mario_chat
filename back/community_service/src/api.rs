@@ -1,3 +1,4 @@
+pub mod channels;
 pub mod communities;
 pub mod members;
 
@@ -13,6 +14,7 @@ pub fn create_router(state: AppState) -> Router {
         .route("/ready", get(ready))
         .merge(communities::routes())
         .merge(members::routes())
+        .merge(channels::routes())
         .with_state(state)
 }
 
