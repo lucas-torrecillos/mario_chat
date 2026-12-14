@@ -1,5 +1,7 @@
 use redis::Client as RedisClient;
 use sqlx::PgPool;
+use shared_auth::JwtValidator;
+use std::sync::Arc;
 
 use crate::config::Config;
 use crate::presence::PresenceManager;
@@ -14,6 +16,7 @@ pub struct AppState {
     pub hub: ConnectionHub,
     pub presence: PresenceManager,
     pub pubsub: PubSubBus,
+    pub jwt_validator: Arc<JwtValidator>,
 }
 
 impl AppState {
@@ -24,6 +27,7 @@ impl AppState {
         hub: ConnectionHub,
         presence: PresenceManager,
         pubsub: PubSubBus,
+        jwt_validator: Arc<JwtValidator>,
     ) -> Self {
         Self {
             pool,
@@ -32,6 +36,7 @@ impl AppState {
             hub,
             presence,
             pubsub,
+            jwt_validator,
         }
     }
 }

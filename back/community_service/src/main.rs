@@ -13,10 +13,18 @@ use community_service::ws::ConnectionHub;
 
 use shared_telemetry::TelemetryGuard;
 
+use std::sync::Arc;
+use shared_auth::JwtValidator;
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _guard = init_realtime_telemetry();
     let config = Config::from_env()?;
+    let jwt_validator = Arc::new(JwtValidator::new(
+        &config.jwt_public_key_pem,
+        &config.jwt_issuer,
+        &config.jwt_audience,
+    )?);
     let pool = connect_and_migrate(&config.database_url).await?;
 
     let redis_url = std::env::var("REDIS_URL")
@@ -36,6 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         hub,
         presence,
         pubsub,
+        jwt_validator,
     };
 
     let grpc_addr: SocketAddr = std::env::var("GRPC_ADDR")

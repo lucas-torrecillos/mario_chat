@@ -6,7 +6,7 @@ pub struct Config {
     pub host: String,
     pub port: u16,
     pub database_url: String,
-    pub jwt_secret: String,
+    pub jwt_public_key_pem: String,
     pub jwt_issuer: String,
     pub jwt_audience: String,
 }
@@ -27,11 +27,7 @@ impl Config {
 
         let database_url = env::var("DATABASE_URL")?;
 
-        let jwt_secret = match env::var("JWT_DEV_SECRET") {
-            Ok(value) => value,
-            Err(env::VarError::NotPresent) => "change_me_local_dev_jwt_secret".to_string(),
-            Err(error) => return Err(error.into()),
-        };
+        let jwt_public_key_pem = env::var("JWT_PUBLIC_KEY_PEM")?;
 
         let jwt_issuer = match env::var("JWT_ISSUER") {
             Ok(value) => value,
@@ -41,7 +37,7 @@ impl Config {
 
         let jwt_audience = match env::var("JWT_AUDIENCE") {
             Ok(value) => value,
-            Err(env::VarError::NotPresent) => "mario-chat".to_string(),
+            Err(env::VarError::NotPresent) => "mario-chat-services".to_string(),
             Err(error) => return Err(error.into()),
         };
 
@@ -49,7 +45,7 @@ impl Config {
             host,
             port,
             database_url,
-            jwt_secret,
+            jwt_public_key_pem,
             jwt_issuer,
             jwt_audience,
         })
