@@ -327,11 +327,11 @@ dependencies = [
  "serde",
  "serde_json",
  "shared_auth",
- "shared_contracts",
  "shared_telemetry",
  "sqlx",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "uuid",
 ]
 
