@@ -119,7 +119,16 @@ async fn delete_message(
     user: AuthenticatedUser,
     Path((channel_id, message_id)): Path<(Uuid, Uuid)>,
 ) -> (StatusCode, &'static str) {
-    match service::delete_message(&state.pool, channel_id, message_id, user.user_id).await {
+    //Retrieve channel permissions
+    let permissions = match community::check_permissions(&state, channel_id, user.user_id).await {
+        Ok(permissions) => permissions,
+        Err(error) => return error,
+    };
+    //Verify channel access
+    if !permissions.can_read {
+        return (StatusCode::FORBIDDEN, "You cannot access this channel");
+    }
+    match service::delete_message(&state.pool, channel_id, message_id, user.user_id, permissions.can_moderate_messages).await {
         Ok(true) => (StatusCode::NO_CONTENT, ""),
         Ok(false) => (StatusCode::NOT_FOUND, "Message not found"),
         Err(error) => {
