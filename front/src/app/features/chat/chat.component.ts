@@ -57,6 +57,7 @@ export class ChatComponent implements OnInit, OnDestroy {
         if (users.length === 2) return `${users.join(' and ')} are typing...`;
         return 'Several users are typing...';
     });
+
     //Clear typing indicators when leaving a channel
     private clearTypingUsers(): void {
         for (const timer of this.typingTimers.values()) {
@@ -67,6 +68,11 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.typingUsers.set([]);
         this.lastTypingSent = 0;
     }
+
+    readonly unreadCounts = signal<Record<string, number>>({});
+    private unreadTimer: number | null = null;
+    private unreadRequest = 0;
+
     messageContent = '';
 
     //Retrieve the current user's role
@@ -95,11 +101,20 @@ export class ChatComponent implements OnInit, OnDestroy {
         //Connect to the realtime server
         this.realtimeService.connect();
         void this.loadCommunities();
+        //Refresh unread message counters every ten seconds
+        this.unreadTimer = window.setInterval(() => {
+            void this.refreshUnreadCounts();
+        }, 10000);
     }
 
     ngOnDestroy(): void {
         this.clearTypingUsers();
         this.realtimeService.disconnect();
+        //Stop unread message polling
+        if (this.unreadTimer !== null) {
+            window.clearInterval(this.unreadTimer);
+        }
+        ++this.unreadRequest;
     }
 
     //Retrieve public communities
@@ -117,6 +132,10 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Select a community and retrieve its channels
     async selectCommunity(community: Community): Promise<void> {
+        //Reset unread counts when changing community
+        ++this.unreadRequest;
+        this.unreadCounts.set({});
+
         this.clearTypingUsers();
         this.realtimeService.watchChannel(null);
         this.pendingEvents = [];
@@ -144,6 +163,7 @@ export class ChatComponent implements OnInit, OnDestroy {
             if (request !== this.communityRequest) return;
 
             this.channels.set(channels);
+            void this.refreshUnreadCounts();
             this.members.set(members);
 
             if (channels.length > 0) {
@@ -207,6 +227,7 @@ export class ChatComponent implements OnInit, OnDestroy {
         } finally {
             if (request === this.historyRequest) {
                 this.loading.set(false);
+                void this.markChannelAsRead();
             }
         }
     }
@@ -220,20 +241,18 @@ export class ChatComponent implements OnInit, OnDestroy {
 
         this.sending.set(true);
         this.errorMessage.set('');
-
         try {
             const message = await firstValueFrom(
                 this.chatService.createMessage(channel.id, {content})
             );
-
             if (this.selectedChannel()?.id === channel.id) {
                 this.messages.update(messages =>
                     messages.some(existing => existing.id === message.id)
                         ? messages
                         : [...messages, message]
                 );
-
                 this.messageContent = '';
+                void this.markChannelAsRead();
             }
         } catch {
             this.errorMessage.set('Unable to send message.');
@@ -289,7 +308,6 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.authService.logout();
     }
 
-
     //Handle incoming realtime events
     private handleRealtimeEvent(event: RealtimeEvent): void {
         if (event.type === 'TypingStart') {
@@ -312,9 +330,12 @@ export class ChatComponent implements OnInit, OnDestroy {
         }
 
         this.applyRealtimeEvent(event);
+        if (event.type === 'MessageCreate') {
+            void this.markChannelAsRead();
+        }
     }
 
-//Update the local message history
+    //Update the local message history
     private applyRealtimeEvent(event: RealtimeEvent): void {
         switch (event.type) {
             case 'MessageCreate': {
@@ -366,5 +387,46 @@ export class ChatComponent implements OnInit, OnDestroy {
             this.typingTimers.delete(userId);
         }, 5000);
         this.typingTimers.set(userId, timer);
+    }
+
+    //Retrieve unread message counts for all available channels
+    private async refreshUnreadCounts(): Promise<void> {
+        const request = ++this.unreadRequest;
+        const counts = await Promise.all(
+            this.channels().map(async channel => {
+                try {
+                    const response = await firstValueFrom(
+                        this.chatService.getUnreadCount(channel.id)
+                    );
+                    return {channelId: channel.id, count: response.unread_count};
+                } catch {
+                    return null;
+                }
+            })
+        );
+        //Ignore outdated responses
+        if (request !== this.unreadRequest) return;
+        const unreadCounts: Record<string, number> = {};
+        for (const result of counts) {
+            if (result !== null) {
+                unreadCounts[result.channelId] = result.count;
+            }
+        }
+        this.unreadCounts.set(unreadCounts);
+    }
+
+    //Update the read state of the selected channel
+    private async markChannelAsRead(): Promise<void> {
+        const channel = this.selectedChannel();
+        const messages = this.messages();
+        if (!channel || messages.length === 0 || this.loading()) return;
+        if (document.visibilityState !== 'visible') return;
+        const lastMessage = messages[messages.length - 1];
+        try {
+            await firstValueFrom(this.chatService.updateReadState(channel.id, {message_id: lastMessage.id,}));
+            await this.refreshUnreadCounts();
+        } catch (error) {
+            console.warn('Unable to update read state.', error)
+        }
     }
 }

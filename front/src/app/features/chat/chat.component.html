@@ -31,8 +31,14 @@
                 <button
                         class="channel-button"
                         [class.selected]="selectedChannel()?.id === channel.id"
+                        [class.unread]="unreadCounts()[channel.id] > 0"
                         (click)="selectChannel(channel)">
-                    # {{ channel.name }}
+
+                    <span># {{ channel.name }}</span>
+
+                    @if (unreadCounts()[channel.id] > 0) {
+                        <span class="unread-badge">{{ unreadCounts()[channel.id] }}</span>
+                    }
                 </button>
             }
         </div>
