@@ -45,6 +45,28 @@ export class ChatComponent implements OnInit, OnDestroy {
     private readonly destroyRef = inject(DestroyRef);
     private pendingEvents: RealtimeEvent[] = [];
 
+    readonly typingUsers = signal<string[]>([]);
+
+    private readonly typingTimers = new Map<string, number>();
+    private lastTypingSent = 0;
+
+    readonly typingText = computed(() => {
+        const users = this.typingUsers().map(id => this.getAuthorName(id));
+        if (users.length === 0) return '';
+        if (users.length === 1) return `${users[0]} is typing...`;
+        if (users.length === 2) return `${users.join(' and ')} are typing...`;
+        return 'Several users are typing...';
+    });
+    //Clear typing indicators when leaving a channel
+    private clearTypingUsers(): void {
+        for (const timer of this.typingTimers.values()) {
+            window.clearTimeout(timer);
+        }
+
+        this.typingTimers.clear();
+        this.typingUsers.set([]);
+        this.lastTypingSent = 0;
+    }
     messageContent = '';
 
     //Retrieve the current user's role
@@ -76,6 +98,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     }
 
     ngOnDestroy(): void {
+        this.clearTypingUsers();
         this.realtimeService.disconnect();
     }
 
@@ -94,6 +117,7 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Select a community and retrieve its channels
     async selectCommunity(community: Community): Promise<void> {
+        this.clearTypingUsers();
         this.realtimeService.watchChannel(null);
         this.pendingEvents = [];
         const request = ++this.communityRequest;
@@ -154,6 +178,7 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Select a channel and retrieve its messages
     async selectChannel(channel: Channel): Promise<void> {
+        this.clearTypingUsers();
         const request = ++this.historyRequest;
 
         this.selectedChannel.set(channel);
@@ -267,6 +292,12 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Handle incoming realtime events
     private handleRealtimeEvent(event: RealtimeEvent): void {
+        if (event.type === 'TypingStart') {
+            if (event.payload.channel_id === this.selectedChannel()?.id && event.payload.user_id !== this.authService.currentUser()?.id) {
+                this.showTypingUser(event.payload.user_id);
+            }
+            return;
+        }
         if (event.type !== 'MessageCreate' && event.type !== 'MessageDelete') {
             return;
         }
@@ -306,5 +337,34 @@ export class ChatComponent implements OnInit, OnDestroy {
                 );
                 break;
         }
+    }
+
+    //Notify other users when typing
+    onTyping(): void {
+        const channel = this.selectedChannel();
+        if (!channel || !this.canPost() || !this.realtimeService.connected()) return;
+        const now = Date.now();
+        //Limit typing events to one every two seconds
+        if (now - this.lastTypingSent < 2000) return;
+        this.lastTypingSent = now;
+        this.realtimeService.sendTyping(channel.id);
+    }
+
+    //Display a typing indicator for five seconds
+    private showTypingUser(userId: string): void {
+        const previousTimer = this.typingTimers.get(userId);
+        if (previousTimer !== undefined) {
+            window.clearTimeout(previousTimer);
+        }
+        this.typingUsers.update(users =>
+            users.includes(userId) ? users : [...users, userId]
+        );
+        const timer = window.setTimeout(() => {
+            this.typingUsers.update(users =>
+                users.filter(id => id !== userId)
+            );
+            this.typingTimers.delete(userId);
+        }, 5000);
+        this.typingTimers.set(userId, timer);
     }
 }

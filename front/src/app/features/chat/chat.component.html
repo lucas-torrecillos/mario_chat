@@ -120,6 +120,9 @@
 
             <!--Message input-->
             @if (canPost()) {
+                <div class="typing-indicator">
+                    {{ typingText() }}
+                </div>
                 <form class="message-form" (ngSubmit)="sendMessage()">
 
                     <input
@@ -130,6 +133,7 @@
                             maxlength="2000"
                             autocomplete="off"
                             [disabled]="sending() || loading()"
+                            (input)="onTyping()"
                     />
 
                     <button

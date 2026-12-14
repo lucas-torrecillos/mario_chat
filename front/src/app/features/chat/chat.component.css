@@ -254,3 +254,12 @@ button:disabled {
 .realtime-status.online {
     color: #23a55a;
 }
+
+/* Typing indicator */
+.typing-indicator {
+    min-height: 18px;
+    padding: 4px 20px;
+    font-size: 12px;
+    color: var(--discord-text-muted);
+    font-style: italic;
+}
