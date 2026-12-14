@@ -25,6 +25,10 @@ pub fn routes() -> Router<AppState> {
             "/communities/{id}/members/{user_id}/role",
             patch(update_member_role),
         )
+        .route(
+            "/communities/{id}/members/{user_id}",
+            delete(kick_member),
+        )
 }
 
 async fn join_public(
@@ -81,4 +85,13 @@ async fn update_member_role(
     let updated =
         member_service::update_role(&state.pool, id, user_id, auth.user_id, payload.role).await?;
     Ok(Json(updated))
+}
+
+async fn kick_member(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((id, user_id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, AppError> {
+    member_service::kick_member(&state.pool, id, user_id, auth.user_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

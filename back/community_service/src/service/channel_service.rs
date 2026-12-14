@@ -1,9 +1,11 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::dto::{ChannelResponse, CreateChannelRequest, UpdateChannelRequest};
+use crate::dto::{
+    ChannelPermissionsResponse, ChannelResponse, CreateChannelRequest, UpdateChannelRequest,
+};
 use crate::error::AppError;
-use crate::model::CommunityRole;
+use crate::model::{ChannelType, ChannelVisibility, CommunityRole};
 use crate::repository::{channel_repo, community_repo, member_repo};
 
 fn validate_channel_name(raw: &str) -> Result<String, AppError> {
@@ -115,4 +117,32 @@ pub async fn delete(pool: &PgPool, channel_id: Uuid, actor_id: Uuid) -> Result<(
     require_staff(pool, existing.community_id, actor_id).await?;
 
     channel_repo::soft_delete_channel(pool, channel_id).await
+}
+
+pub async fn check_permissions(
+    pool: &PgPool,
+    channel_id: Uuid,
+    user_id: Uuid,
+) -> Result<ChannelPermissionsResponse, AppError> {
+    let channel = channel_repo::get_by_id(pool, channel_id).await?;
+    let _ = community_repo::get_by_id(pool, channel.community_id).await?;
+
+    let member = member_repo::get_member(pool, channel.community_id, user_id).await?;
+    let role = member.map(|m| m.role);
+    let is_member = role.is_some();
+    let is_staff = matches!(role, Some(CommunityRole::Owner | CommunityRole::Moderator));
+
+    let can_read = is_member && (channel.visibility == ChannelVisibility::Standard || is_staff);
+    let can_post = can_read && (channel.channel_type == ChannelType::Discussion || is_staff);
+
+    Ok(ChannelPermissionsResponse {
+        community_id: channel.community_id,
+        channel_id: channel.id,
+        user_id,
+        is_member,
+        role,
+        can_read,
+        can_post,
+        can_moderate_messages: is_staff,
+    })
 }
