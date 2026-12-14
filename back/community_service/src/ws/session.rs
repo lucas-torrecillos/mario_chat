@@ -9,6 +9,7 @@ use tokio::sync::mpsc;
 use tokio::time::{interval, sleep};
 use uuid::Uuid;
 use crate::state::AppState;
+use shared_auth::JwtValidator;
 
 use super::protocol::{ClientMessage, ServerMessage};
 
@@ -62,6 +63,8 @@ async fn handle_socket(socket: WebSocket, state: AppState)  {
     let mut heartbeat_ticker = interval(Duration::from_secs(HEARTBEAT_TIMEOUT_SECS));
     heartbeat_ticker.tick().await; // consomme le tick immédiat
 
+    let jwt_validator = load_jwt_validator();
+
     loop {
         tokio::select! {
             // Timeout si aucun message / heartbeat reçu dans le délai imparti
@@ -80,13 +83,29 @@ async fn handle_socket(socket: WebSocket, state: AppState)  {
                             Ok(ClientMessage::Heartbeat) => {
                                 let _ = tx.try_send(ServerMessage::HeartbeatAck);
                             }
-                            Ok(ClientMessage::Identify { token }) => {
-                                // TODO: valider le JWT via shared_auth et récupérer le vrai user_id
-                                let _ = token;
-                                let user_id = Uuid::new_v4();
-                                current_user_id = Some(user_id);
-                                state.hub.set_user(session_id, user_id);
-                                let _ = tx.try_send(ServerMessage::Ready { user_id });
+                           Ok(ClientMessage::Identify { token }) => {
+                                match &jwt_validator {
+                                    Some(validator) => match validator.validate(token.trim()) {
+                                        Ok(claims) => {
+                                            let user_id = claims.sub;
+                                            current_user_id = Some(user_id);
+                                            state.hub.set_user(session_id, user_id);
+                                            let _ = tx.try_send(ServerMessage::Ready { user_id });
+                                        }
+                                        Err(err) => {
+                                            tracing::warn!(%session_id, ?err, "JWT WebSocket invalide");
+                                            let _ = tx.try_send(ServerMessage::Error {
+                                                message: "Token JWT invalide ou expiré".to_string(),
+                                            });
+                                        }
+                                    },
+                                    None => {
+                                        tracing::error!(%session_id, "JwtValidator non configuré (clé publique RSA manquante)");
+                                        let _ = tx.try_send(ServerMessage::Error {
+                                            message: "Authentification JWT indisponible côté serveur".to_string(),
+                                        });
+                                    }
+                                }
                             }
                             Ok(ClientMessage::Subscribe { channel_id }) => {
                                 state.hub.subscribe(session_id, channel_id);
@@ -146,3 +165,24 @@ async fn handle_socket(socket: WebSocket, state: AppState)  {
     let _ = sleep(Duration::from_millis(1)).await;
     tracing::info!(%session_id, ?current_user_id, "Session WebSocket nettoyée");
 }   
+fn load_jwt_validator() -> Option<JwtValidator> {
+    let public_key_pem = std::env::var("JWT_PUBLIC_KEY_PEM")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            std::env::var("JWT_PUBLIC_KEY_PATH")
+                .ok()
+                .and_then(|path| std::fs::read_to_string(path).ok())
+        })?;
+
+    let issuer = std::env::var("JWT_ISSUER").unwrap_or_else(|_| "auth_service".to_string());
+    let audience = std::env::var("JWT_AUDIENCE").unwrap_or_else(|_| "mario_chat".to_string());
+
+    match JwtValidator::new(&public_key_pem, &issuer, &audience) {
+        Ok(v) => Some(v),
+        Err(err) => {
+            tracing::error!(?err, "Impossible d'initialiser JwtValidator");
+            None
+        }
+    }
+}

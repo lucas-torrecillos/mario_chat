@@ -10,10 +10,10 @@ pub fn create_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
+        .route("/ws", get(crate::ws::session::ws_handler))
         .merge(communities::routes())
         .with_state(state)
 }
-
 async fn health() -> (StatusCode, &'static str) {
     (StatusCode::OK, "Community Service is alive")
 }
