@@ -6,7 +6,7 @@ use auth_service::config::AppConfig;
 use auth_service::state::AppState;
 
 use axum::http::{HeaderValue, Method, header};
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -31,7 +31,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let state = AppState::new(config.clone(), pool, redis_client);
     let cors = CorsLayer::new()
-        .allow_origin("http://localhost:4200".parse::<HeaderValue>()?)
+        .allow_origin(AllowOrigin::list([
+            "http://localhost:4200".parse::<HeaderValue>()?,
+            "http://localhost:8080".parse::<HeaderValue>()?,
+        ]))
         .allow_methods([
             Method::GET,
             Method::POST,

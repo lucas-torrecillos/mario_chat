@@ -112,6 +112,16 @@ services:
       - "${AUTH_SERVICE_PORT:-8081}:8081"
     networks:
       - mario_net
+    
+  frontend:
+    build:
+      context: ./front
+      dockerfile: Dockerfile
+    container_name: mario_frontend
+    restart: unless-stopped
+    networks:
+      - mario_net
+
 
 
 networks:
