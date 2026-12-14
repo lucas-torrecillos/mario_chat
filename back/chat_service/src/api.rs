@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use tracing::error;
 use uuid::Uuid;
 use crate::auth::AuthenticatedUser;
+use crate::community;
 
 //Request structures
 #[derive(Deserialize)]
@@ -77,7 +78,7 @@ async fn create_message(
     Path(channel_id): Path<Uuid>,
     Json(request): Json<CreateMessageRequest>,
 ) -> Result<(StatusCode, Json<Message>), (StatusCode, String)> {
-    let author_id = user.user_id;//Importing ID from auth
+    let author_id = user.user_id; //Importing ID from auth
     match service::create_message(&state.pool, channel_id, author_id, &request.content).await {
         Ok(message) => Ok((StatusCode::CREATED, Json(message))),
         Err(error) => {
@@ -94,11 +95,12 @@ async fn create_message(
 //Retrieve channel history
 async fn get_messages(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,//Temporary placeholder for when I'll implement permission checks
+    user: AuthenticatedUser,
     Path(channel_id): Path<Uuid>,
     Query(query): Query<GetMessagesQuery>,
 ) -> Result<Json<Vec<Message>>, (StatusCode, String)> {
-    let limit = query.limit.unwrap_or(50); //If there are no limits told we init it at 50 by default
+    require_read_permission(&state, channel_id, user.user_id).await?;
+    let limit = query.limit.unwrap_or(50);
     match service::get_messages(&state.pool, channel_id, limit, query.before).await {
         Ok(messages) => Ok(Json(messages)),
         Err(error) => {
@@ -133,7 +135,8 @@ async fn get_read_state(
     user: AuthenticatedUser,
     Path(channel_id): Path<Uuid>,
 ) -> Result<Json<Option<ReadState>>, (StatusCode, String)> {
-    let user_id = user.user_id;//Importing ID from auth
+    require_read_permission(&state, channel_id, user.user_id).await?;
+    let user_id = user.user_id; //Importing ID from auth
     match service::get_read_state(&state.pool, user_id, channel_id).await {
         Ok(read_state) => Ok(Json(read_state)),
         Err(error) => {
@@ -150,7 +153,8 @@ async fn update_read_state(
     Path(channel_id): Path<Uuid>,
     Json(request): Json<UpdateReadStateRequest>,
 ) -> Result<Json<ReadState>, (StatusCode, String)> {
-    let user_id = user.user_id;//Importing ID from auth
+    require_read_permission(&state, channel_id, user.user_id).await?;
+    let user_id = user.user_id; //Importing ID from auth
     match service::update_read_state(&state.pool, user_id, channel_id, request.message_id).await {
         Ok(read_state) => Ok(Json(read_state)),
         Err(error) => {
@@ -170,7 +174,8 @@ async fn get_unread_count(
     user: AuthenticatedUser,
     Path(channel_id): Path<Uuid>,
 ) -> Result<Json<UnreadCountResponse>, (StatusCode, String)> {
-    let user_id = user.user_id;//Importing ID from auth
+    require_read_permission(&state, channel_id, user.user_id).await?;
+    let user_id = user.user_id; //Importing ID from auth
     match service::get_unread_count(&state.pool, user_id, channel_id).await {
         Ok(unread_count) => Ok(Json(UnreadCountResponse { unread_count })),
         Err(error) => {
@@ -178,4 +183,18 @@ async fn get_unread_count(
             Err((StatusCode::INTERNAL_SERVER_ERROR, "Failed to retrieve unread count".to_string()))
         }
     }
+}
+
+//Verify that the authenticated user can access the channel
+async fn require_read_permission(
+    state: &AppState,
+    channel_id: Uuid,
+    user_id: Uuid,
+) -> Result<(), (StatusCode, String)> {
+    let permissions = community::check_permissions(state, channel_id, user_id).await
+        .map_err(|(status, message)| (status, message.to_string()))?;
+    if !permissions.can_read {
+        return Err((StatusCode::FORBIDDEN, "You cannot access this channel".to_string(),));
+    }
+    Ok(())
 }

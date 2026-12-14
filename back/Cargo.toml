@@ -51,3 +51,5 @@ shared_auth = { path = "shared/auth" }
 shared_contracts = { path = "shared/contracts" }
 shared_telemetry = { path = "shared/telemetry" }
 
+# HTTP
+reqwest = { version = "0.12", features = ["json"] }

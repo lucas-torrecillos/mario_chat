@@ -27,3 +27,6 @@ tracing-subscriber.workspace = true
 # Internal libraries
 shared_auth.workspace = true
 shared_telemetry.workspace = true
+
+# HTTP
+reqwest.workspace = true
