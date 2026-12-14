@@ -16,7 +16,7 @@ http:
       service: auth-service
 
     chat-messages-api:
-      rule: "PathRegexp(`^/api/channels/[^/]+/messages`) || PathPrefix(`/api/messages`)"
+      rule: "PathRegexp(`^/api/channels/[^/]+/(messages|read-state|unread-count)(/|$)`)"
       priority: 200
       entryPoints:
         - web

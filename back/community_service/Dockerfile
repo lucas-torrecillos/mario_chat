@@ -1,26 +1,48 @@
-FROM rust:1.85-bookworm AS builder
+#Stage 1: Build the Rust application
+FROM rust:1.94-bookworm AS builder
 
 WORKDIR /app
+
+#Install the system dependencies required for compilation
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    pkg-config \
+    libssl-dev \
+    ca-certificates \
+    protobuf-compiler \
+    && rm -rf /var/lib/apt/lists/*
+
+#Copy the workspace configuration
 COPY Cargo.toml Cargo.lock ./
-COPY auth_service/Cargo.toml auth_service/Cargo.toml
-COPY chat_service/Cargo.toml chat_service/Cargo.toml
-COPY community_service/Cargo.toml community_service/Cargo.toml
-COPY shared/auth/Cargo.toml shared/auth/Cargo.toml
-COPY shared/contracts/Cargo.toml shared/contracts/Cargo.toml
-COPY shared/telemetry/Cargo.toml shared/telemetry/Cargo.toml
 
+#Copy all workspace members
+COPY auth_service ./auth_service
 COPY community_service ./community_service
+COPY chat_service ./chat_service
+
+#Copy shared libraries and gRPC contracts
 COPY shared ./shared
-COPY auth_service/src ./auth_service/src
-COPY chat_service/src ./chat_service/src
+COPY proto ./proto
 
-RUN cargo build --release -p community_service
+#Compile only the Community Service
+RUN cargo build --release --locked -p community_service
 
+#Stage 2: Create a lightweight runtime image
 FROM debian:bookworm-slim AS runtime
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+
+#Install runtime dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    libssl3 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+#Copy the compiled executable
 COPY --from=builder /app/target/release/community_service /usr/local/bin/community_service
 
-EXPOSE 8082
+#Document the HTTP and gRPC ports
+EXPOSE 8082 50051
+
+#Start the Community Service
 CMD ["community_service"]
