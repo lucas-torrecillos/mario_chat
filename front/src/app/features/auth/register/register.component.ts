@@ -8,46 +8,79 @@ import { AuthService } from '../../../core/services/auth.service';
   selector: 'app-register',
   standalone: true,
   imports: [FormsModule, RouterLink],
+  styleUrl: './register.component.css',
   template: `
+    <div class="top-brand">
+      <span class="brand-badge" aria-hidden="true">M</span>
+      <span>Mario Chat</span>
+    </div>
+
     <section class="auth-card">
-      <h1>Inscription — Mario Chat</h1>
+      <header class="card-header">
+        <h1>Créer un compte</h1>
+        <p class="subtitle">Rejoins l'aventure Mario Chat dès maintenant.</p>
+      </header>
 
-      <form (ngSubmit)="onSubmit()">
-        <label>
-          Nom d'utilisateur
-          <input type="text" name="username" [(ngModel)]="username" required />
-        </label>
+      <form class="auth-form" (ngSubmit)="onSubmit()">
+        <div class="form-field">
+          <label for="reg-username">
+            NOM D'UTILISATEUR <span class="required">*</span>
+          </label>
+          <input
+            id="reg-username"
+            type="text"
+            name="username"
+            [(ngModel)]="username"
+            required
+          />
+        </div>
 
-        <label>
-          Email
-          <input type="email" name="email" [(ngModel)]="email" required />
-        </label>
+        <div class="form-field">
+          <label for="reg-email">
+            E-MAIL <span class="required">*</span>
+          </label>
+          <input
+            id="reg-email"
+            type="email"
+            name="email"
+            [(ngModel)]="email"
+            required
+          />
+        </div>
 
-        <label>
-          Mot de passe
-          <input type="password" name="password" [(ngModel)]="password" required />
-        </label>
+        <div class="form-field">
+          <label for="reg-password">
+            MOT DE PASSE <span class="required">*</span>
+          </label>
+          <input
+            id="reg-password"
+            type="password"
+            name="password"
+            [(ngModel)]="password"
+            required
+          />
+        </div>
 
-        <label>
-          Avatar
-          <select name="avatarKey" [(ngModel)]="avatarKey">
+        <div class="form-field">
+          <label for="reg-avatar">AVATAR</label>
+          <select id="reg-avatar" name="avatarKey" [(ngModel)]="avatarKey">
             <option value="mario_default">Mario</option>
             <option value="luigi">Luigi</option>
             <option value="peach">Peach</option>
             <option value="toad">Toad</option>
           </select>
-        </label>
+        </div>
 
         @if (errorMessage()) {
-          <p class="error">{{ errorMessage() }}</p>
+          <p class="error-msg" role="alert">{{ errorMessage() }}</p>
         }
 
-        <button type="submit" [disabled]="loading()">
+        <button class="submit-btn" type="submit" [disabled]="loading()">
           {{ loading() ? 'Inscription...' : "S'inscrire" }}
         </button>
       </form>
 
-      <p>
+      <p class="login-link">
         Déjà un compte ? <a routerLink="/login">Se connecter</a>
       </p>
     </section>

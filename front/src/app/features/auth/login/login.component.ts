@@ -8,32 +8,57 @@ import { AuthService } from '../../../core/services/auth.service';
   selector: 'app-login',
   standalone: true,
   imports: [FormsModule, RouterLink],
+  styleUrl: './login.component.css',
   template: `
+    <div class="top-brand">
+      <span class="brand-badge" aria-hidden="true">M</span>
+      <span>Mario Chat</span>
+    </div>
+
     <section class="auth-card">
-      <h1>Connexion — Mario Chat</h1>
+      <header class="card-header">
+        <h1>Ha, te revoilà !</h1>
+        <p class="subtitle">Nous sommes si heureux de te revoir !</p>
+      </header>
 
-      <form (ngSubmit)="onSubmit()">
-        <label>
-          Email
-          <input type="email" name="email" [(ngModel)]="email" required />
-        </label>
+      <form class="auth-form" (ngSubmit)="onSubmit()">
+        <div class="form-field">
+          <label for="login-email">
+            E-MAIL <span class="required">*</span>
+          </label>
+          <input
+            id="login-email"
+            type="email"
+            name="email"
+            [(ngModel)]="email"
+            required
+          />
+        </div>
 
-        <label>
-          Mot de passe
-          <input type="password" name="password" [(ngModel)]="password" required />
-        </label>
+        <div class="form-field">
+          <label for="login-password">
+            MOT DE PASSE <span class="required">*</span>
+          </label>
+          <input
+            id="login-password"
+            type="password"
+            name="password"
+            [(ngModel)]="password"
+            required
+          />
+        </div>
 
         @if (errorMessage()) {
-          <p class="error">{{ errorMessage() }}</p>
+          <p class="error-msg" role="alert">{{ errorMessage() }}</p>
         }
 
-        <button type="submit" [disabled]="loading()">
-          {{ loading() ? 'Connexion...' : 'Se connecter' }}
+        <button class="submit-btn" type="submit" [disabled]="loading()">
+          {{ loading() ? 'Connexion...' : 'Connexion' }}
         </button>
       </form>
 
-      <p>
-        Pas encore de compte ? <a routerLink="/register">Créer un compte</a>
+      <p class="register-link">
+        Besoin d'un compte ? <a routerLink="/register">S'inscrire</a>
       </p>
     </section>
   `,
