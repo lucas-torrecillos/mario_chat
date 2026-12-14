@@ -12,6 +12,9 @@ use tracing::error;
 use uuid::Uuid;
 use crate::auth::AuthenticatedUser;
 use crate::community;
+use crate::realtime;
+use shared_contracts::{RealtimeEvent, MessageCreated, MessageDeleted};
+use tracing::warn;
 
 //Request structures
 #[derive(Deserialize)]
@@ -81,7 +84,21 @@ async fn create_message(
     require_post_permission(&state, channel_id, user.user_id).await?;
     let author_id = user.user_id; //Importing ID from auth
     match service::create_message(&state.pool, channel_id, author_id, &request.content).await {
-        Ok(message) => Ok((StatusCode::CREATED, Json(message))),
+        Ok(message) => {
+            //Create the realtime event
+            let event = RealtimeEvent::MessageCreate(MessageCreated {
+                id: message.id,
+                channel_id: message.channel_id,
+                author_id: message.author_id,
+                content: message.content.clone(),
+                created_at: message.created_at,
+            });
+            //Publish the event
+            if let Err(error) = realtime::publish_event(&state, channel_id, "MESSAGE_CREATE", event).await {
+                warn!(%channel_id,%error,"Failed to publish message creation event");
+            }
+            Ok((StatusCode::CREATED, Json(message)))
+        }
         Err(error) => {
             let status = match error.as_str() {
                 "Message cannot be empty" => StatusCode::BAD_REQUEST,
@@ -130,7 +147,18 @@ async fn delete_message(
         return (StatusCode::FORBIDDEN, "You cannot access this channel");
     }
     match service::delete_message(&state.pool, channel_id, message_id, user.user_id, permissions.can_moderate_messages).await {
-        Ok(true) => (StatusCode::NO_CONTENT, ""),
+        Ok(true) => {
+            //Create the realtime event
+            let event = RealtimeEvent::MessageDelete(MessageDeleted {
+                message_id,
+                channel_id,
+            });
+            //Publish the event
+            if let Err(error) = realtime::publish_event(&state, channel_id, "MESSAGE_DELETE", event).await {
+                warn!(%channel_id,%message_id,%error,"Failed to publish message deletion event");
+            }
+            (StatusCode::NO_CONTENT, "")
+        }
         Ok(false) => (StatusCode::NOT_FOUND, "Message not found"),
         Err(error) => {
             error!(%channel_id,%message_id,%error,"Failed to delete message");
