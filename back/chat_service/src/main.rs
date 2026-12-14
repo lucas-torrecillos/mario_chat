@@ -10,6 +10,8 @@ use tracing_subscriber::EnvFilter;
 use shared_auth::JwtValidator;
 use std::sync::Arc;
 use std::time::Duration;
+use shared_contracts::proto::realtime::v1::realtime_service_client::RealtimeServiceClient;
+use tonic::transport::Endpoint;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -24,8 +26,8 @@ async fn main() -> ExitCode {
 
     //Initialize telemetry
     let _telemetry_guard = match &config.otlp_endpoint {
-        Some(endpoint) => Some(init_telemetry("chat_service", endpoint)),//If otlp is configured we use shared telemetry
-        None => {//If not we use local terminal logs
+        Some(endpoint) => Some(init_telemetry("chat_service", endpoint)), //If otlp is configured we use shared telemetry
+        None => { //If not we use local terminal logs
             let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
             if let Err(error) = tracing_subscriber::fmt().with_env_filter(filter).try_init() {
                 error!("Failed to initialize logging: {error}");
@@ -68,8 +70,8 @@ async fn main() -> ExitCode {
 
     // Initialize HTTP client
     let http_client = match reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(2))//Timeout config for connexion
-        .timeout(Duration::from_secs(5))//Timeout config for request
+        .connect_timeout(Duration::from_secs(2)) //Timeout config for connexion
+        .timeout(Duration::from_secs(5)) //Timeout config for request
         .redirect(reqwest::redirect::Policy::none())
         .build()
     {
@@ -82,12 +84,29 @@ async fn main() -> ExitCode {
     //To confirm the HTTP client is initialized
     info!("HTTP client initialized");
 
+    //Initialize gRPC client
+    let realtime_endpoint = match Endpoint::from_shared(config.realtime_service_url.clone()) {
+        Ok(endpoint) => endpoint,
+        Err(error) => {
+            error!("Invalid Realtime Service URL: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let realtime_channel = realtime_endpoint
+        .connect_timeout(Duration::from_secs(2))
+        .timeout(Duration::from_secs(5))
+        .connect_lazy();
+    let realtime_client = RealtimeServiceClient::new(realtime_channel);
+    //To confirm the gRPC client is initialized
+    info!("Realtime gRPC client initialized");
+
     //Router call
     let state = AppState {//Initialize shared state
         pool,
         jwt_validator,
         http_client,
         community_service_url: config.community_service_url.clone(),
+        realtime_client,
     };
     let app = create_router(state);
 

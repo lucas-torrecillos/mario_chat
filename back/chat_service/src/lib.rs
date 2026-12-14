@@ -8,3 +8,4 @@ pub mod repository;
 pub mod service;
 pub mod auth;
 pub mod community;
+pub mod realtime;
