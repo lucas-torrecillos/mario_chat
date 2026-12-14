@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::{interval, sleep};
 use uuid::Uuid;
-use crate::AppState;
+use crate::state::AppState;
 
 use super::protocol::{ClientMessage, ServerMessage};
 

@@ -5,7 +5,7 @@ edition.workspace = true
 
 [dependencies]
 # Asynchronous runtime and web framework
-tokio = { workspace = true, features = ["sync", "time"] }
+tokio = { workspace = true, features = ["sync", "time", "signal"] }
 axum = { workspace = true, features = ["ws"] }
 
 redis.workspace = true
@@ -33,12 +33,17 @@ chrono.workspace = true
 # Observability
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+# Auth
+jsonwebtoken.workspace = true
+
+# Internal libraries
+shared_auth.workspace = true
+shared_contracts = { workspace = true, features = ["grpc"] }
+shared_telemetry.workspace = true
+
+# OpenTelemetry libraries
 opentelemetry = "0.27"
 opentelemetry_sdk = { version = "0.27", features = ["rt-tokio"] }
 opentelemetry-otlp = { version = "0.27", features = ["tonic"] }
 tracing-opentelemetry = "0.28"
-
-# Internal libraries
-shared_auth.workspace = true
-shared_contracts = { path = "../shared/contracts", features = ["grpc"] }
-shared_telemetry.workspace = true

@@ -1,69 +1,85 @@
-mod grpc;
-mod presence;
-mod pubsub;
-mod ws;
-
-use axum::{routing::get, Router};
-use presence::PresenceManager;
-use pubsub::{run_pubsub_listener, PubSubBus};
 use std::net::SocketAddr;
-use ws::{session::ws_handler, ConnectionHub};
+use tokio::net::TcpListener;
+use tracing_subscriber::EnvFilter;
 
-#[derive(Clone)]
-pub struct AppState {
-    pub hub: ConnectionHub,
-    pub presence: PresenceManager,
-    pub pubsub: PubSubBus,
-}
+use community_service::api::create_router;
+use community_service::config::Config;
+use community_service::database::connect_and_migrate;
+use community_service::grpc::serve_grpc;
+use community_service::presence::PresenceManager;
+use community_service::pubsub::{run_pubsub_listener, PubSubBus};
+use community_service::state::AppState;
+use community_service::ws::ConnectionHub;
+
+use shared_telemetry::TelemetryGuard;
 
 #[tokio::main]
-async fn main() {
-    let otlp_endpoint = std::env::var("OTLP_ENDPOINT")
-        .unwrap_or_else(|_| "http://localhost:4317".to_string());
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let _guard = init_realtime_telemetry();
+    let config = Config::from_env()?;
+    let pool = connect_and_migrate(&config.database_url).await?;
+
     let redis_url = std::env::var("REDIS_URL")
         .unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string());
 
-    let _guard = shared_telemetry::init_telemetry("community_service", &otlp_endpoint);
-
+    let redis = redis::Client::open(redis_url.as_str())?;
     let hub = ConnectionHub::new();
-    let presence = PresenceManager::new(&redis_url)
-        .await
-        .expect("Impossible d'initialiser PresenceManager");
-    let pubsub = PubSubBus::new(&redis_url)
-        .await
-        .expect("Impossible d'initialiser PubSubBus");
+    let presence = PresenceManager::new(&redis_url).await?;
+    let pubsub = PubSubBus::new(&redis_url).await?;
 
-    tokio::spawn(run_pubsub_listener(redis_url, hub.clone()));
+    tokio::spawn(run_pubsub_listener(redis_url.clone(), hub.clone()));
 
     let state = AppState {
+        pool,
+        config: config.clone(),
+        redis,
         hub,
         presence,
         pubsub,
     };
-    let grpc_addr: SocketAddr = std::env::var("GRPC_ADDR")
-    .unwrap_or_else(|_| "0.0.0.0:50051".to_string())
-    .parse()
-    .expect("GRPC_ADDR invalide");
 
+    let grpc_addr: SocketAddr = std::env::var("GRPC_ADDR")
+        .unwrap_or_else(|_| "0.0.0.0:50051".to_string())
+        .parse()?;
     let grpc_state = state.clone();
     tokio::spawn(async move {
-        if let Err(err) = grpc::serve_grpc(grpc_addr, grpc_state).await {
-            tracing::error!(?err, "Erreur serveur gRPC");
+        if let Err(err) = serve_grpc(grpc_addr, grpc_state).await {
+            tracing::error!(error = %err, "Erreur du serveur gRPC RealtimeService");
         }
     });
 
-    let app = Router::new()
-        .route("/ws", get(ws_handler))
-        .with_state(state);
+    let listener = TcpListener::bind(&config.address()).await?;
+    tracing::info!(address = %config.address(), "Community Service listening");
+    axum::serve(listener, create_router(state))
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+    tracing::info!("Community Service stopped gracefully");
+    Ok(())
+}
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], 3000));
-    tracing::info!(%addr, "Serveur community_service démarré");
+async fn shutdown_signal() {
+    let _ = tokio::signal::ctrl_c().await;
+    tracing::info!("Shutdown signal received");
+}
 
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .expect("Impossible de binder le port WS");
+fn init_realtime_telemetry() -> Option<TelemetryGuard> {
+    let guard = match std::env::var("OTLP_ENDPOINT") {
+        Ok(endpoint) if !endpoint.trim().is_empty() => Some(shared_telemetry::init_telemetry(
+            "community_service",
+            &endpoint,
+        )),
+        _ => {
+            tracing_subscriber::fmt()
+                .json()
+                .with_env_filter(
+                    EnvFilter::try_from_default_env()
+                        .unwrap_or_else(|_| EnvFilter::new("info")),
+                )
+                .init();
 
-    axum::serve(listener, app)
-        .await
-        .expect("Erreur serveur axum");
+            None
+        }
+    };
+    tracing::info!("Démarrage de community_service");
+    guard
 }

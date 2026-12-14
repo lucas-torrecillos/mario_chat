@@ -10,7 +10,7 @@ use std::net::SocketAddr;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
-use crate::AppState;
+use crate::state::AppState;
 
 pub struct RealtimeGrpcService {
     state: AppState,
@@ -55,14 +55,12 @@ impl RealtimeService for RealtimeGrpcService {
                     .map_err(|e| Status::internal(format!("Erreur Redis Pub/Sub: {e}")))?;
             }
             Some(Target::GuildId(_guild_id)) => {
-                // À étendre selon le routage par guilde (ex. canal Redis guild:{id} ou liste de salons)
                 tracing::debug!(event_type = %req.event_type, "Diffusion guild_id reçue via gRPC");
             }
             Some(Target::UserId(raw_user_id)) => {
                 let target_user_id = Uuid::parse_str(&raw_user_id)
                     .map_err(|_| Status::invalid_argument("user_id n'est pas un UUID valide"))?;
 
-                // Diffusion directe aux sessions locales de l'utilisateur
                 let msg = crate::ws::protocol::ServerMessage::Dispatch { event, extra: None };
                 for entry in self.state.hub.sessions.iter() {
                     if entry.value().user_id == Some(target_user_id) {

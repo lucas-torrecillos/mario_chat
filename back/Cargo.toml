@@ -44,7 +44,7 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
 
 # JWT validation
-jsonwebtoken = { version = "12.0.0" }
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 
 # Internal libraries
 shared_auth = { path = "shared/auth" }

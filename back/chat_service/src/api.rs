@@ -8,6 +8,7 @@ use axum::{
     routing::{delete, get},
 };
 use serde::{Deserialize, Serialize};
+use tracing::error;
 use uuid::Uuid;
 
 //Request structures
@@ -52,10 +53,7 @@ pub fn create_router(state: AppState) -> Router {
             get(get_read_state).put(update_read_state),
         )
         //Count of unread messages for a user in a channel
-        .route(
-            "/channels/{channel_id}/unread-count",
-            get(get_unread_count),
-        )
+        .route("/channels/{channel_id}/unread-count", get(get_unread_count))
         .with_state(state)
 }
 
@@ -65,7 +63,7 @@ async fn health(State(state): State<AppState>) -> (StatusCode, &'static str) {
     match sqlx::query("SELECT 1").execute(&state.pool).await {
         Ok(_) => (StatusCode::OK, "Chat Service is running"), //Like code 200 if all good
         Err(error) => {
-            eprintln!("Database health check failed: {error}");
+            error!("Database health check failed: {error}");
             (StatusCode::SERVICE_UNAVAILABLE, "Database unavailable") //Like code 503 if it can't get an answer from the database
         }
     }
@@ -119,7 +117,7 @@ async fn delete_message(
         Ok(true) => (StatusCode::NO_CONTENT, ""),
         Ok(false) => (StatusCode::NOT_FOUND, "Message not found"),
         Err(error) => {
-            eprintln!("Failed to delete message: {error}");
+            error!(%channel_id,%message_id,%error,"Failed to delete message");
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to delete message",
@@ -138,7 +136,7 @@ async fn get_read_state(
     match service::get_read_state(&state.pool, user_id, channel_id).await {
         Ok(read_state) => Ok(Json(read_state)),
         Err(error) => {
-            eprintln!("Failed to retrieve read state: {error}");
+            error!(%channel_id,%error,"Failed to retrieve read state");
 
             Err((
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -179,7 +177,7 @@ async fn get_unread_count(
     match service::get_unread_count(&state.pool, user_id, channel_id).await {
         Ok(unread_count) => Ok(Json(UnreadCountResponse { unread_count })),
         Err(error) => {
-            eprintln!("Failed to retrieve unread count: {error}");
+            error!(%channel_id,%error,"Failed to retrieve unread count");
             Err((
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to retrieve unread count".to_string(),
