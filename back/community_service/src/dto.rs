@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::model::CommunityRow;
+use crate::model::{CommunityRole, CommunityRow, MemberRow};
 
 #[derive(Debug, Deserialize)]
 pub struct CreateCommunityRequest {
@@ -67,4 +67,29 @@ impl From<CommunityRow> for CommunityResponse {
 pub struct PaginatedCommunitiesResponse {
     pub items: Vec<CommunityResponse>,
     pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct MemberResponse {
+    pub community_id: Uuid,
+    pub user_id: Uuid,
+    pub role: CommunityRole,
+    pub joined_at: DateTime<Utc>,
+}
+
+impl From<MemberRow> for MemberResponse {
+    fn from(row: MemberRow) -> Self {
+        Self {
+            community_id: row.community_id,
+            user_id: row.user_id,
+            role: row.role,
+            joined_at: row.joined_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct InviteCodeResponse {
+    pub community_id: Uuid,
+    pub invite_code: String,
 }
