@@ -5,6 +5,9 @@ use auth_service::api::build_router;
 use auth_service::config::AppConfig;
 use auth_service::state::AppState;
 
+use axum::http::{HeaderValue, Method, header};
+use tower_http::cors::CorsLayer;
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
@@ -27,7 +30,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let redis_client = redis::Client::open(config.redis_url.as_str())?;
 
     let state = AppState::new(config.clone(), pool, redis_client);
-    let app = build_router(state);
+    let cors = CorsLayer::new()
+        .allow_origin("http://localhost:4200".parse::<HeaderValue>()?)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION, header::ACCEPT]);
+
+    let app = build_router(state).layer(cors);
 
     let listener = TcpListener::bind(&config.http_bind_addr).await?;
     tracing::info!(addr = %config.http_bind_addr, "auth_service listening");
