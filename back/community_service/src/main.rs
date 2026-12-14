@@ -1,12 +1,16 @@
+use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
 use community_service::api::create_router;
 use community_service::config::Config;
 use community_service::database::connect_and_migrate;
+use community_service::grpc::serve_grpc;
+use community_service::presence::PresenceManager;
+use community_service::pubsub::{run_pubsub_listener, PubSubBus};
 use community_service::state::AppState;
+use community_service::ws::ConnectionHub;
 
-use shared_contracts::{PresenceStatus, RealtimeEvent};
 use shared_telemetry::TelemetryGuard;
 
 #[tokio::main]
@@ -14,10 +18,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _guard = init_realtime_telemetry();
     let config = Config::from_env()?;
     let pool = connect_and_migrate(&config.database_url).await?;
+
+    let redis_url = std::env::var("REDIS_URL")
+        .unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string());
+
+    let redis = redis::Client::open(redis_url.as_str())?;
+    let hub = ConnectionHub::new();
+    let presence = PresenceManager::new(&redis_url).await?;
+    let pubsub = PubSubBus::new(&redis_url).await?;
+
+    tokio::spawn(run_pubsub_listener(redis_url.clone(), hub.clone()));
+
     let state = AppState {
         pool,
         config: config.clone(),
+        redis,
+        hub,
+        presence,
+        pubsub,
     };
+
+    let grpc_addr: SocketAddr = std::env::var("GRPC_ADDR")
+        .unwrap_or_else(|_| "0.0.0.0:50051".to_string())
+        .parse()?;
+    let grpc_state = state.clone();
+    tokio::spawn(async move {
+        if let Err(err) = serve_grpc(grpc_addr, grpc_state).await {
+            tracing::error!(error = %err, "Erreur du serveur gRPC RealtimeService");
+        }
+    });
 
     let listener = TcpListener::bind(&config.address()).await?;
     tracing::info!(address = %config.address(), "Community Service listening");
@@ -35,12 +64,10 @@ async fn shutdown_signal() {
 
 fn init_realtime_telemetry() -> Option<TelemetryGuard> {
     let guard = match std::env::var("OTLP_ENDPOINT") {
-        Ok(endpoint) if !endpoint.trim().is_empty() => {
-            Some(shared_telemetry::init_telemetry(
-                "community_service",
-                &endpoint,
-            ))
-        }
+        Ok(endpoint) if !endpoint.trim().is_empty() => Some(shared_telemetry::init_telemetry(
+            "community_service",
+            &endpoint,
+        )),
         _ => {
             tracing_subscriber::fmt()
                 .json()
@@ -54,9 +81,5 @@ fn init_realtime_telemetry() -> Option<TelemetryGuard> {
         }
     };
     tracing::info!("Démarrage de community_service");
-    // Exemple d'utilisation d'un contrat partagé
-    let sample_status = PresenceStatus::Online;
-    tracing::debug!(?sample_status, "Contrat de presence chargé");
-    let _ = RealtimeEvent::TypingStart; // à compléter
     guard
 }
