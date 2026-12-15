@@ -108,15 +108,23 @@ In Docker/production environments, Traefik routes requests prefixed with `/api/a
     ```
   * **Response (`200 OK`)**: Updated user object.
 
-* **`POST /users/batch`** *(Protected — requires `Bearer <token>`)*
-  * **Description**: Batch-resolves public profiles for a list of user UUIDs (used by the frontend and sibling services to display member names and avatars).
-  * **Request Body (JSON)**:
+* **`GET /users/{user_id}`** *(Protected — requires `Bearer <token>`)*
+  * **Description**: Retrieves the profile of a specific user by their UUID.
+  * **Path Parameters**: `user_id` (UUID of the target user)
+  * **Response (`200 OK`)**:
     ```json
     {
-      "user_ids": ["uuid-1", "uuid-2"]
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "username": "mario",
+      "email": "mario@mushroom.kingdom",
+      "avatar_url": "[https://example.com/mario.png](https://example.com/mario.png)",
+      "custom_status": "Saving the princess",
+      "created_at": "2026-01-15T10:30:00Z"
     }
     ```
-  * **Response (`200 OK`)**: Array of public user profile objects (`id`, `username`, `avatar_url`, `custom_status`).
+  * **Errors**:
+    * `401 Unauthorized` if the `Bearer` token is missing or invalid.
+    * `404 Not Found` if no user matches the given `user_id`.
 
 ---
 
