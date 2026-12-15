@@ -140,7 +140,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     readonly isOwner = computed(() => this.currentRole() === 'owner');
 
     //Channel settings
-    readonly channelSettingsOpen = signal(false);
+    channelSettingsOpen = signal(false);
     readonly savingChannel = signal(false);
     readonly channelSettingsError = signal('');
 
@@ -150,7 +150,8 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Community member presence
     readonly presences = signal<Record<string, PresenceStatus>>({});
-    
+
+    readonly membersSidebarOpen = signal(true);
 
     ngOnInit(): void {
         //Listen for realtime events

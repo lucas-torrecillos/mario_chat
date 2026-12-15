@@ -93,3 +93,24 @@ button:disabled {
     padding: 12px 20px;
     color: var(--discord-danger);
 }
+
+/* Chat layout with member sidebar */
+.chat-layout.with-members {
+    grid-template-columns: 72px 240px minmax(0, 1fr) 240px;
+}
+
+/* Member sidebar */
+.members-sidebar {
+    background: #2b2d31;
+    border-left: 1px solid #202225;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+}
+
+/* Conversation header actions */
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}

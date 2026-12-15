@@ -19,7 +19,7 @@ export class MemberListComponent {
     readonly saving = input(false);
     readonly error = input('');
 
-    readonly expanded = signal(false);
+    readonly expanded = signal(true);
 
     //Events emitted to the parent component
     readonly roleChangeRequested = output<{

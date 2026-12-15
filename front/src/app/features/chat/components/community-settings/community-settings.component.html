@@ -3,10 +3,13 @@
         (click)="expanded.set(!expanded())">
     Community settings
 </button>
-@if (isOwner()) {
-    @if (expanded()) {
-        <div class="settings-panel">
-            <h3>Community settings</h3>
+
+@if (expanded()) {
+    <div class="settings-panel">
+        @if (error()) {
+            <p class="error">{{ error() }}</p>
+        }
+        @if (isOwner()) {
             <label for="settings-name">Community name</label>
             <input
                 #name
@@ -23,10 +26,7 @@
                 [value]="community().description"
                 maxlength="1000"
                 [disabled]="saving()">
-    </textarea>
-            @if (error()) {
-                <p class="error">{{ error() }}</p>
-            }
+            </textarea>
             <button
                     class="save-button"
                     [disabled]="saving()"
@@ -40,13 +40,13 @@
                     (click)="deleteRequested.emit()">
                 Delete community
             </button>
-        </div>
-    }
-} @else {
-    <button
-            class="delete-button"
-            [disabled]="saving()"
-            (click)="leaveRequested.emit()">
-        Leave community
-    </button>
+        } @else {
+            <button
+                    class="delete-button"
+                    [disabled]="saving()"
+                    (click)="leaveRequested.emit()">
+                Leave community
+            </button>
+        }
+    </div>
 }
