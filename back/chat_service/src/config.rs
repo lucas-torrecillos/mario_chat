@@ -13,6 +13,8 @@ pub struct Config {
     pub jwt_audience: String,
     //Community Service
     pub community_service_url: String,
+    //Realtime Service
+    pub realtime_service_url: String,
 }
 /* Model for a parameter
 - Ok
@@ -74,6 +76,13 @@ impl Config {
             Err(error) => return Err(error.into()),
         };
 
+        //Realtime Service URL
+        let realtime_service_url = match env::var("REALTIME_SERVICE_URL") {
+            Ok(value) => value,
+            Err(env::VarError::NotPresent) => "http://127.0.0.1:50051".to_string(),
+            Err(error) => return Err(error.into()),
+        };
+
         Ok(Self {
             host,
             port,
@@ -83,6 +92,7 @@ impl Config {
             jwt_issuer,
             jwt_audience,
             community_service_url,
+            realtime_service_url,
         })
     }
 

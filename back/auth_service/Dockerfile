@@ -1,4 +1,4 @@
-FROM rust:1.94-slim AS builder
+FROM rust:1.94-bookworm AS builder
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY Cargo.toml Cargo.lock ./
@@ -6,7 +6,7 @@ COPY auth_service ./auth_service
 COPY community_service ./community_service
 COPY chat_service ./chat_service
 COPY shared ./shared
-RUN cargo build --release -p auth_service
+RUN cargo build --release --locked -p auth_service
 
 FROM debian:bookworm-slim AS runtime
 WORKDIR /app

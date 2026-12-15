@@ -28,7 +28,13 @@ impl FromRequestParts<AppState> for AuthUser {
             .strip_prefix("Bearer ")
             .ok_or_else(|| AppError::Unauthorized("Invalid Authorization scheme".to_string()))?;
 
-        let claims = state.jwt_validator.validate(token)
+        let validator = state
+            .jwt_validator
+            .as_deref()
+            .ok_or_else(|| AppError::Unauthorized("JWT validator not initialized".to_string()))?;
+
+        let claims = validator
+            .validate(token)
             .map_err(|_| AppError::Unauthorized("Invalid or expired token".to_string()))?;
 
         Ok(AuthUser { user_id: claims.sub })

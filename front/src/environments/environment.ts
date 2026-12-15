@@ -1,5 +1,5 @@
 export const environment = {
   production: false,
-  apiBaseUrl: 'http://localhost:8080/api',
-  wsBaseUrl: 'ws://localhost:8080',
+  apiBaseUrl: '/api',
+  wsBaseUrl: `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`,
 };

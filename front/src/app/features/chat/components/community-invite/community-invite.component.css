@@ -1,0 +1,72 @@
+:host {
+    display: block;
+    padding: 8px 12px;
+}
+
+/* Invitation buttons */
+button {
+    width: 100%;
+    border: none;
+    border-radius: 5px;
+    padding: 8px;
+    color: white;
+    font: inherit;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.invite-toggle,
+.copy-button {
+    background: #404249;
+}
+
+.invite-toggle:hover,
+.copy-button:hover {
+    background: #4e5058;
+}
+
+.generate-button {
+    background: var(--mario-red);
+}
+
+/* Invitation panel */
+.invite-panel {
+    background: #232428;
+    border-radius: 8px;
+    padding: 12px;
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.invite-panel h3 {
+    font-size: 13px;
+    margin: 0;
+}
+
+.invite-code {
+    background: #1e1f22;
+    padding: 10px;
+    border-radius: 5px;
+    text-align: center;
+    font-family: monospace;
+    letter-spacing: 2px;
+    font-weight: bold;
+    user-select: all;
+}
+
+.notice,
+.invite-panel p {
+    font-size: 12px;
+    color: var(--discord-text-muted);
+    margin: 0;
+}
+
+.invite-panel .error {
+    color: var(--discord-danger);
+}
