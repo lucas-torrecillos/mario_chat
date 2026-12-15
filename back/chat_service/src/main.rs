@@ -107,6 +107,7 @@ async fn main() -> ExitCode {
         http_client,
         community_service_url: config.community_service_url.clone(),
         realtime_client,
+        internal_service_token: config.internal_service_token.clone(),
     };
     let app = create_router(state);
 

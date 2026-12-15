@@ -87,6 +87,7 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-mario-chat-services}
       GRPC_ADDR: 0.0.0.0:50051
       RUST_LOG: ${RUST_LOG:-info,community_service=debug}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
     ports:
       - "${COMMUNITY_SERVICE_PORT:-8082}:8082"
     healthcheck:
@@ -158,6 +159,9 @@ services:
 
       #Logging
       RUST_LOG: ${RUST_LOG:-info,chat_service=debug}
+      
+      #Token management
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
 
     #Expose the HTTP port for local testing
     ports:

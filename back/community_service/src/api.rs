@@ -24,6 +24,7 @@ pub fn create_router(state: AppState) -> Router {
             "/internal/communities/{community_id}/members/{user_id}",
             get(internal_check_membership),
         )
+        .merge(internal::routes())
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_internal_token,
@@ -34,6 +35,8 @@ pub fn create_router(state: AppState) -> Router {
         .route("/ready", get(ready))
         .route("/ws", get(crate::ws::session::ws_handler))
         .merge(communities::routes())
+        .merge(members::routes())
+        .merge(channels::routes())
         .merge(internal_routes)
         .with_state(state)
 }
