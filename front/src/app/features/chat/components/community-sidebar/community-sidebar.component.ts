@@ -29,13 +29,13 @@ export class CommunitySidebarComponent {
     readonly joinRequested = output<string>();
 
     //Submit the community creation form
-    submitCreation(name: string, description: string): void {
+    submitCreation(name: string, description: string, isPublic: boolean): void {
         const trimmedName = name.trim();
         if (trimmedName.length < 2 || trimmedName.length > 100 || this.creating()) return;
         this.createRequested.emit({
             name: trimmedName,
             description: description.trim(),
-            is_public: true,
+            is_public: isPublic,
         });
     }
 
