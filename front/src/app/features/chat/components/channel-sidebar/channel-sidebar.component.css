@@ -1,0 +1,148 @@
+/* Channel sidebar layout */
+:host {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+/* Community name */
+.sidebar-header {
+    padding: 16px;
+    min-height: 56px;
+    border-bottom: 1px solid #202225;
+    font-weight: bold;
+}
+
+/* Channel list */
+.channel-list {
+    padding: 12px;
+    flex: 1;
+    overflow-y: auto;
+}
+
+.channel-list h3 {
+    font-size: 12px;
+    color: var(--discord-text-muted);
+}
+
+/* Channel buttons */
+.channel-button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 4px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+    background: transparent;
+    color: var(--discord-text-muted);
+}
+
+.channel-button:hover,
+.channel-button.selected {
+    background: #404249;
+    color: white;
+}
+
+/* Unread message counters */
+.channel-button.unread {
+    color: white;
+    font-weight: bold;
+}
+
+.unread-badge {
+    background: var(--mario-red);
+    color: white;
+    border-radius: 12px;
+    min-width: 20px;
+    padding: 2px 6px;
+    font-size: 11px;
+    text-align: center;
+}
+
+/* Channel list header */
+.channel-list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* Channel creation button */
+.create-button {
+    background: transparent;
+    color: var(--discord-text-muted);
+    border: none;
+    cursor: pointer;
+    font-size: 24px;
+}
+
+.create-button:hover {
+    color: white;
+}
+
+/* Channel creation form */
+.creation-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    margin-top: 12px;
+    background: #232428;
+    border-radius: 8px;
+}
+
+.creation-form label {
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.creation-form input,
+.creation-form select {
+    width: 100%;
+    box-sizing: border-box;
+    background: #1e1f22;
+    color: white;
+    padding: 8px;
+    border: none;
+    border-radius: 5px;
+    font: inherit;
+}
+
+/* Creation actions */
+.creation-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.creation-actions button {
+    flex: 1;
+    padding: 8px;
+    border: none;
+    border-radius: 5px;
+    color: white;
+    cursor: pointer;
+    font: inherit;
+}
+
+.cancel-button {
+    background: #404249;
+}
+
+.confirm-button {
+    background: var(--mario-red);
+}
+
+.creation-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.creation-error {
+    color: var(--discord-danger);
+    font-size: 12px;
+}

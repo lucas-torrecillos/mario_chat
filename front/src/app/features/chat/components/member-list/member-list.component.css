@@ -1,0 +1,140 @@
+:host {
+    display: block;
+    padding: 8px 12px;
+    min-height: 0;
+}
+
+/* Member list toggle */
+.members-toggle {
+    width: 100%;
+    background: #404249;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    padding: 8px;
+    cursor: pointer;
+    font: inherit;
+}
+
+/* Member list */
+.members-panel {
+    background: #232428;
+    margin-top: 8px;
+    padding: 8px;
+    border-radius: 8px;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.member {
+    padding: 8px 0;
+    border-bottom: 1px solid #404249;
+}
+
+.member:last-child {
+    border-bottom: none;
+}
+
+/* Member information */
+.member-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.member-avatar {
+    width: 32px;
+    height: 32px;
+    background: var(--mario-red);
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-weight: bold;
+    flex-shrink: 0;
+    position: relative;
+}
+
+.member-identity {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 13px;
+}
+
+.member-role {
+    font-size: 11px;
+    color: var(--discord-text-muted);
+    text-transform: capitalize;
+}
+
+.member-role.owner {
+    color: #f0b232;
+}
+
+.member-role.moderator {
+    color: #23a55a;
+}
+
+/* Member management buttons */
+.member-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.member-actions button {
+    flex: 1;
+    border: none;
+    border-radius: 5px;
+    padding: 6px;
+    color: white;
+    cursor: pointer;
+    font: inherit;
+    font-size: 11px;
+}
+
+.role-button {
+    background: #404249;
+}
+
+.kick-button {
+    background: #da373c;
+}
+
+.member-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.error {
+    color: var(--discord-danger);
+    font-size: 12px;
+}
+
+/* Member presence indicator */
+.presence-indicator {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    border: 3px solid #232428;
+    border-radius: 50%;
+    background: #747f8d;
+}
+
+.presence-indicator.online {
+    background: #23a55a;
+}
+
+.presence-indicator.idle {
+    background: #f0b232;
+}
+
+.presence-indicator.dnd {
+    background: #ed4245;
+}
+
+.presence-indicator.offline {
+    background: #80848e;
+}

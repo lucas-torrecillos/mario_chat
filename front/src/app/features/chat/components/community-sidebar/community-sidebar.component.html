@@ -1,0 +1,115 @@
+<div class="brand">M</div>
+
+<hr/>
+
+<!--Community list-->
+@for (community of communities(); track community.id) {
+    <button
+            class="community-button"
+            [class.selected]="selectedCommunityId() === community.id"
+            [title]="community.name"
+            (click)="communitySelected.emit(community)">
+        {{ community.name.slice(0, 2).toUpperCase() }}
+    </button>
+}
+<!--Create community button-->
+<button
+        class="community-button create-button"
+        title="Create community"
+        (click)="createOpen.set(true)">
+    +
+</button>
+
+<!--Join community button-->
+<button
+        class="community-button join-button"
+        title="Join community"
+        (click)="joinOpen.set(true)">
+    →
+</button>
+
+<!--Community creation form-->
+@if (createOpen()) {
+    <div class="modal-backdrop">
+        <section class="modal" role="dialog" aria-modal="true" aria-label="Create community">
+
+            <h2>Create a community</h2>
+
+            <label for="community-name">Community name</label>
+            <input
+                #name
+                id="community-name"
+                type="text"
+                maxlength="100"
+                placeholder="Mushroom Kingdom"
+                [disabled]="creating()"
+            />
+
+            <label for="community-description">Description</label>
+            <textarea
+                #description
+                id="community-description"
+                maxlength="1000"
+                placeholder="Describe your community"
+                [disabled]="creating()">
+      </textarea>
+
+            @if (creationError()) {
+                <p class="creation-error">{{ creationError() }}</p>
+            }
+
+            <div class="modal-actions">
+                <button
+                        class="cancel-button"
+                        [disabled]="creating()"
+                        (click)="createOpen.set(false)">
+                    Cancel
+                </button>
+
+                <button
+                        class="confirm-button"
+                        [disabled]="creating()"
+                        (click)="submitCreation(name.value, description.value)">
+                    {{ creating() ? 'Creating...' : 'Create' }}
+                </button>
+            </div>
+
+        </section>
+    </div>
+    <!--Join community form-->
+    @if (joinOpen()) {
+        <div class="modal-backdrop">
+            <section class="modal" role="dialog" aria-modal="true" aria-label="Join community">
+                <h2>Join a community</h2>
+                <p>Enter an invitation code to join a community.</p>
+                <label for="invite-code">Invitation code</label>
+                <input
+                    #inviteCode
+                    id="invite-code"
+                    type="text"
+                    maxlength="8"
+                    placeholder="AB12CD34"
+                    autocomplete="off"
+                    [disabled]="joining()"
+                />
+                @if (joinError()) {
+                    <p class="creation-error">{{ joinError() }}</p>
+                }
+                <div class="modal-actions">
+                    <button
+                            class="cancel-button"
+                            [disabled]="joining()"
+                            (click)="joinOpen.set(false)">
+                        Cancel
+                    </button>
+                    <button
+                            class="confirm-button"
+                            [disabled]="joining()"
+                            (click)="submitInvitation(inviteCode.value)">
+                        {{ joining() ? 'Joining...' : 'Join' }}
+                    </button>
+                </div>
+            </section>
+        </div>
+    }
+}

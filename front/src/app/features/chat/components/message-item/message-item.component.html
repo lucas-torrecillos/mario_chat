@@ -1,0 +1,27 @@
+<article class="message">
+
+    <div class="avatar">
+        {{ authorName().charAt(0).toUpperCase() }}
+    </div>
+
+    <div class="message-body">
+        <div class="message-header">
+            <strong>{{ authorName() }}</strong>
+
+            <time>{{ message().created_at | date:'short' }}</time>
+
+            @if (canDelete()) {
+                <button
+                        class="delete-button"
+                        (click)="deleteRequested.emit(message())">
+                    Delete
+                </button>
+            }
+        </div>
+
+        <div class="message-content">
+            {{ message().content }}
+        </div>
+    </div>
+
+</article>

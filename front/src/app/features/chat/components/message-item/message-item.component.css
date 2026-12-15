@@ -1,0 +1,63 @@
+:host {
+    display: block;
+}
+
+/* Message container */
+.message {
+    display: flex;
+    gap: 12px;
+    padding: 12px 8px;
+}
+
+.message:hover {
+    background: #2e3035;
+}
+
+/* Author avatar */
+.avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--mario-red);
+    display: grid;
+    place-items: center;
+    font-weight: bold;
+    flex-shrink: 0;
+}
+
+/* Message body */
+.message-body {
+    flex: 1;
+    min-width: 0;
+}
+
+/* Author and timestamp */
+.message-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.message-header time {
+    color: var(--discord-text-muted);
+    font-size: 11px;
+}
+
+/* Message content */
+.message-content {
+    color: #dbdee1;
+    margin-top: 5px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* Message deletion button */
+.delete-button {
+    background: transparent;
+    color: var(--discord-danger);
+    margin-left: auto;
+    border: none;
+    cursor: pointer;
+    font: inherit;
+}

@@ -1,0 +1,7 @@
+<div class="user-name">
+    {{ username() }}
+</div>
+
+<a routerLink="/profile">Profile</a>
+
+<button (click)="logoutRequested.emit()">Logout</button>

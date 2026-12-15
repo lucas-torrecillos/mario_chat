@@ -7,7 +7,7 @@ http:
 
   routers:
     auth-api:
-      rule: "PathPrefix(`/api/auth`)"
+      rule: "PathPrefix(`/api/auth`) || Path(`/api/users/me`)"
       priority: 100
       entryPoints:
         - web
