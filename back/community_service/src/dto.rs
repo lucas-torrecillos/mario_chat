@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+
 use crate::model::{
     ChannelRow, ChannelType, ChannelVisibility, CommunityRole, CommunityRow, MemberRow,
 };
@@ -41,9 +42,12 @@ pub struct CommunityResponse {
     pub description: String,
     pub icon_key: String,
     pub is_public: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub invite_code: Option<String>,
     pub owner_id: Uuid,
     pub member_count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<CommunityRole>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -59,6 +63,7 @@ impl From<CommunityRow> for CommunityResponse {
             invite_code: row.invite_code,
             owner_id: row.owner_id,
             member_count: row.member_count,
+            role: None,
             created_at: row.created_at,
             updated_at: row.updated_at,
         }

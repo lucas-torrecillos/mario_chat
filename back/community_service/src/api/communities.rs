@@ -18,6 +18,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/communities", post(create_community).get(list_directory))
         .route("/communities/me", get(list_my_communities))
+        .route("/communities/mine", get(list_my_communities))
         .route(
             "/communities/{id}",
             get(get_community)
@@ -25,7 +26,6 @@ pub fn routes() -> Router<AppState> {
                 .delete(delete_community),
         )
 }
-
 async fn create_community(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -46,12 +46,13 @@ async fn list_directory(
 
 async fn get_community(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<CommunityResponse>, AppError> {
-    let community = community_service::get_by_id(&state.pool, id, _auth.user_id).await?;
+    let community = community_service::get_by_id(&state.pool, id, auth.user_id).await?;
     Ok(Json(community))
 }
+
 
 async fn update_community(
     State(state): State<AppState>,
@@ -79,3 +80,5 @@ async fn list_my_communities(
     let items = community_service::list_user_communities(&state.pool, auth.user_id).await?;
     Ok(Json(items))
 }
+
+
