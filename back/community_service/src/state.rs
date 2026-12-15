@@ -2,6 +2,8 @@ use std::sync::Arc;
 use redis::Client as RedisClient;
 use shared_auth::JwtValidator;
 use sqlx::PgPool;
+use shared_auth::JwtValidator;
+use std::sync::Arc;
 
 use crate::config::Config;
 use crate::presence::PresenceManager;

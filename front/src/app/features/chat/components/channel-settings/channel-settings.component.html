@@ -1,0 +1,67 @@
+<button
+        class="settings-toggle"
+        (click)="expanded.set(!expanded())">
+    Channel settings
+</button>
+
+@if (expanded()) {
+    <div class="settings-panel">
+
+        <h3>Channel settings</h3>
+
+        <label for="settings-channel-name">Channel name</label>
+        <input
+            #name
+            id="settings-channel-name"
+            type="text"
+            [value]="channel().name"
+            maxlength="64"
+            [disabled]="saving()"
+        />
+
+        <label for="settings-channel-type">Channel type</label>
+        <select
+            #type
+            id="settings-channel-type"
+            [value]="channel().channel_type"
+            [disabled]="saving()">
+
+            <option value="discussion">Discussion</option>
+            <option value="announcement">Announcement</option>
+
+        </select>
+
+        <label for="settings-channel-visibility">Visibility</label>
+        <select
+            #visibility
+            id="settings-channel-visibility"
+            [value]="channel().visibility"
+            [disabled]="saving()">
+
+            <option value="standard">Standard</option>
+            <option value="moderator_only">Moderators only</option>
+
+        </select>
+
+        @if (error()) {
+            <p class="error">{{ error() }}</p>
+        }
+
+        <button
+                class="save-button"
+                [disabled]="saving()"
+                (click)="submitSettings(name.value, type.value, visibility.value)">
+            {{ saving() ? 'Saving...' : 'Save changes' }}
+        </button>
+
+        <hr />
+
+        <button
+                class="delete-button"
+                [disabled]="saving()"
+                (click)="deleteRequested.emit()">
+            Delete channel
+        </button>
+
+    </div>
+}<p>channel-settings works!</p>

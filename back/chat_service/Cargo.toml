@@ -27,3 +27,10 @@ tracing-subscriber.workspace = true
 # Internal libraries
 shared_auth.workspace = true
 shared_telemetry.workspace = true
+shared_contracts = { workspace = true, features = ["grpc"] }
+
+# gRPC
+tonic.workspace = true
+
+# HTTP
+reqwest.workspace = true

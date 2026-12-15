@@ -8,3 +8,31 @@
 /back/auth_service/target/
 /back/chat_service/target/
 /back/community_service/target/
+
+# Angular / Build output
+/front/dist/
+/front/tmp/
+/front/out-tsc/
+/front/.angular/cache/
+/front/.sass-cache/
+/front/coverage/
+
+# Node
+/front/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# IDEs and editors
+.idea/
+.project
+.classpath
+.settings/
+*.sublime-workspace
+.vscode/
+.history/
+
+# System files
+.DS_Store
+Thumbs.db

@@ -1,4 +1,7 @@
+pub mod channels;
 pub mod communities;
+pub mod internal;
+pub mod members;
 
 use axum::body::Body;
 use axum::extract::{Path, State};

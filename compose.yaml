@@ -75,10 +75,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       HOST: 0.0.0.0
-      PORT: ${COMMUNITY_SERVICE_PORT:-8082}
+      PORT: 8082
       DATABASE_URL: postgres://${COMMUNITY_DB_USER:-community_service}:${COMMUNITY_DB_PASSWORD:-change_me_community_db}@postgres:5432/${COMMUNITY_DB_NAME:-community_db}
+      REDIS_URL: redis://redis:6379
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM}
+      JWT_ISSUER: ${JWT_ISSUER:-mario-chat-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-mario-chat-services}
+      GRPC_ADDR: 0.0.0.0:50051
       RUST_LOG: ${RUST_LOG:-info,community_service=debug}
     ports:
       - "${COMMUNITY_SERVICE_PORT:-8082}:8082"
@@ -89,6 +96,94 @@ services:
       retries: 5
     networks:
       - mario_net
+
+  auth_service:
+    build:
+      context: ./back
+      dockerfile: auth_service/Dockerfile
+    container_name: mario_auth_service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      AUTH_HTTP_ADDR: 0.0.0.0:8081
+      DATABASE_URL: postgres://${IDENTITY_DB_USER:-auth_service}:${IDENTITY_DB_PASSWORD:-change_me_identity_db}@postgres:5432/${IDENTITY_DB_NAME:-identity_db}
+      REDIS_URL: redis://redis:6379
+      JWT_PRIVATE_KEY_PEM: ${JWT_PRIVATE_KEY_PEM}
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM}
+      JWT_ISSUER: ${JWT_ISSUER:-mario-chat-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-mario-chat-services}
+      RUST_LOG: ${RUST_LOG:-info,auth_service=debug}
+    ports:
+      - "${AUTH_SERVICE_PORT:-8081}:8081"
+    networks:
+      - mario_net
+
+  chat_service:
+    #Build the Chat Service image
+    build:
+      context: ./back
+      dockerfile: chat_service/Dockerfile
+
+    #Container configuration
+    container_name: mario_chat_service
+    restart: unless-stopped
+
+    #Wait for PostgreSQL and Community Service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      community_service:
+        condition: service_healthy
+
+    #Service configuration
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8083
+
+      #PostgreSQL connection
+      DATABASE_URL: postgres://${MESSAGING_DB_USER:-chat_service}:${MESSAGING_DB_PASSWORD:-change_me_messaging_db}@postgres:5432/${MESSAGING_DB_NAME:-messaging_db}
+
+      #JWT validation
+      JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM}
+      JWT_ISSUER: ${JWT_ISSUER:-mario-chat-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-mario-chat-services}
+
+      #HTTP and gRPC connections
+      COMMUNITY_SERVICE_URL: http://community_service:8082
+      REALTIME_SERVICE_URL: http://community_service:50051
+
+      #Logging
+      RUST_LOG: ${RUST_LOG:-info,chat_service=debug}
+
+    #Expose the HTTP port for local testing
+    ports:
+      - "127.0.0.1:${CHAT_SERVICE_PORT:-8083}:8083"
+
+    #Check the service availability
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    #Connect to the shared Docker network
+    networks:
+      - mario_net
+
+  frontend:
+    build:
+      context: ./front
+      dockerfile: Dockerfile
+    container_name: mario_frontend
+    restart: unless-stopped
+    networks:
+      - mario_net
+
+
 
 networks:
   mario_net:

@@ -61,16 +61,18 @@ pub async fn delete_message(
     pool: &PgPool,
     channel_id: Uuid,
     message_id: Uuid,
+    user_id: Uuid,
+    can_moderate: bool,
 ) -> Result<bool, sqlx::Error> {
     let result = match sqlx::query(
         "UPDATE messages
      SET deleted_at = NOW()
      WHERE id = $1
      AND channel_id = $2
+     AND (author_id = $3 OR $4::BOOLEAN)
      AND deleted_at IS NULL",
     )
-    .bind(message_id)
-    .bind(channel_id) //For safety
+    .bind(message_id).bind(channel_id).bind(user_id).bind(can_moderate)//For safety
     .execute(pool)
     .await
     {

@@ -1,0 +1,57 @@
+:host {
+    display: block;
+}
+
+/* Typing indicator */
+.typing-indicator {
+    min-height: 18px;
+    padding: 4px 20px;
+    font-size: 12px;
+    color: var(--discord-text-muted);
+    font-style: italic;
+}
+
+/* Message form */
+.message-form {
+    display: flex;
+    gap: 10px;
+    padding: 16px;
+}
+
+.message-form input {
+    flex: 1;
+    min-width: 0;
+    background: #383a40;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 14px;
+    font: inherit;
+}
+
+/* Send button */
+.send-button {
+    background: var(--mario-red);
+    padding: 10px 20px;
+    border: none;
+    border-radius: 6px;
+    font: inherit;
+    font-weight: bold;
+    color: inherit;
+    cursor: pointer;
+}
+
+.send-button:hover:not(:disabled) {
+    background: var(--mario-red-hover);
+}
+
+.send-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Read-only channel notice */
+.readonly-notice {
+    padding: 12px 20px;
+    color: var(--discord-danger);
+}

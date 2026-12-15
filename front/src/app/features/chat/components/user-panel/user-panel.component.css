@@ -1,0 +1,31 @@
+/* User panel layout */
+:host {
+    background: #232428;
+    padding: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+/* Username */
+.user-name {
+    width: 100%;
+    font-weight: bold;
+}
+
+/* Profile link */
+a {
+    color: var(--discord-link);
+}
+
+/* Logout button */
+button {
+    background: #404249;
+    border: none;
+    border-radius: 5px;
+    padding: 6px 12px;
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+}

@@ -1,0 +1,155 @@
+<div class="chat-layout">
+
+    <!--Community sidebar-->
+    <app-community-sidebar
+            [communities]="communities()"
+            [selectedCommunityId]="selectedCommunity()?.id ?? null"
+            [(createOpen)]="communityFormOpen"
+            [creating]="creatingCommunity()"
+            [creationError]="communityCreationError()"
+            [(joinOpen)]="joinFormOpen"
+            [joining]="joiningCommunity()"
+            [joinError]="communityJoinError()"
+            (communitySelected)="selectCommunity($event)"
+            (createRequested)="createCommunity($event)"
+            (joinRequested)="joinByInvite($event)"
+    />
+
+    <!--Channel sidebar-->
+    <aside class="channels">
+
+        <app-channel-sidebar
+                [communityName]="selectedCommunity()?.name ?? 'Mario Chat'"
+                [channels]="channels()"
+                [selectedChannelId]="selectedChannel()?.id ?? null"
+                [unreadCounts]="unreadCounts()"
+                [canManage]="canModerate()"
+                [(createOpen)]="channelFormOpen"
+                [creating]="creatingChannel()"
+                [creationError]="channelCreationError()"
+                (channelSelected)="selectChannel($event)"
+                (createRequested)="createChannel($event)"
+        />
+
+        <!--Channel settings-->
+        @if (selectedChannel(); as channel) {
+            @if (canModerate()) {
+                <app-channel-settings
+                        [channel]="channel"
+                        [(expanded)]="channelSettingsOpen"
+                        [saving]="savingChannel()"
+                        [error]="channelSettingsError()"
+                        (updateRequested)="updateChannel($event)"
+                        (deleteRequested)="deleteChannel()"
+                />
+            }
+        }
+
+        <!--Community invitation management-->
+        @if (selectedCommunity() && canModerate()) {
+            <app-community-invite
+                    [inviteCode]="selectedCommunity()?.invite_code ?? null"
+                    [generating]="generatingInvite()"
+                    [error]="inviteError()"
+                    (regenerateRequested)="regenerateInvite()"
+            />
+        }
+
+        <!--Community settings-->
+        @if (selectedCommunity(); as community) {
+            @if (currentRole()) {
+                <app-community-settings
+                        [community]="community"
+                        [isOwner]="isOwner()"
+                        [(expanded)]="communitySettingsOpen"
+                        [saving]="savingCommunity()"
+                        [error]="communitySettingsError()"
+                        (updateRequested)="updateCommunity($event)"
+                        (deleteRequested)="deleteCommunity()"
+                        (leaveRequested)="leaveCommunity()"
+                />
+            }
+        }
+
+        <!--Community members-->
+        @if (selectedCommunity() && currentRole()) {
+            <app-member-list
+                    [members]="members()"
+                    [currentUserId]="authService.currentUser()?.id ?? null"
+                    [currentUsername]="authService.currentUser()?.username ?? ''"
+                    [currentRole]="currentRole()"
+                    [saving]="savingMember()"
+                    [error]="memberError()"
+                    (roleChangeRequested)="updateMemberRole($event)"
+                    (kickRequested)="kickMember($event)"
+                    [presences]="presences()"
+                    [connected]="realtimeService.connected()"
+            />
+        }
+
+        <app-user-panel
+                [username]="authService.currentUser()?.username ?? ''"
+                (logoutRequested)="logout()"
+        />
+
+    </aside>
+
+    <!--Main conversation-->
+    <main class="conversation">
+        <header class="conversation-header">
+            <span># {{ selectedChannel()?.name || 'Welcome' }}</span>
+            <span
+                    class="realtime-status"
+                    [class.online]="realtimeService.connected()">
+        {{ realtimeService.connected() ? 'Connected' : 'Disconnected' }}
+      </span>
+            <button (click)="refreshMessages()" [disabled]="!selectedChannel()">
+                Refresh
+            </button>
+        </header>
+        @if (errorMessage()) {
+            <div class="error-message">
+                {{ errorMessage() }}
+            </div>
+        }
+        @if (canJoin()) {
+            <div class="empty-state">
+                <h2>{{ selectedCommunity()?.name }}</h2>
+                <p>Join this community to access its channels.</p>
+                <button class="send-button" (click)="joinCommunity()">
+                    Join community
+                </button>
+            </div>
+        } @else if (selectedChannel()) {
+
+            <app-message-list
+                    [messages]="messages()"
+                    [channelName]="selectedChannel()?.name ?? ''"
+                    [loading]="loading()"
+                    [currentUserId]="authService.currentUser()?.id ?? null"
+                    [currentUsername]="authService.currentUser()?.username ?? ''"
+                    [canModerate]="canModerate()"
+                    (deleteRequested)="deleteMessage($event)"
+            />
+
+            <app-message-input
+                    [channelName]="selectedChannel()?.name ?? ''"
+                    [canPost]="canPost()"
+                    [sending]="sending()"
+                    [loading]="loading()"
+                    [typingText]="typingText()"
+                    [(content)]="messageContent"
+                    (sendRequested)="sendMessage()"
+                    (typing)="onTyping()"
+            />
+
+        } @else {
+            <div class="empty-state">
+                <h2>Welcome to Mario Chat!</h2>
+                <p>Select a community and a channel.</p>
+            </div>
+        }
+
+    </main>
+
+</div>

@@ -25,11 +25,30 @@ pub struct TypingIndicator {
     pub started_at: DateTime<Utc>,
 }
 
+//Message creation event
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageCreated {
+    pub id: Uuid,
+    pub channel_id: Uuid,
+    pub author_id: Uuid,
+    pub content: String,
+    pub created_at: DateTime<Utc>,
+}
+
+//Message deletion event
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageDeleted {
+    pub message_id: Uuid,
+    pub channel_id: Uuid,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload")]
 pub enum RealtimeEvent {
     PresenceUpdate(PresenceUpdate),
     TypingStart(TypingIndicator),
+    MessageCreate(MessageCreated),
+    MessageDelete(MessageDeleted),
 }
 
 #[cfg(feature = "grpc")]

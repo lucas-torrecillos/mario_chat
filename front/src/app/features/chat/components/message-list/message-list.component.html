@@ -1,0 +1,21 @@
+@if (loading()) {
+    <p>Loading messages...</p>
+} @else {
+
+    @if (messages().length === 0) {
+        <div class="empty-state">
+            <h2>Welcome to #{{ channelName() }}</h2>
+            <p>This is the beginning of the conversation.</p>
+        </div>
+    }
+
+    @for (message of messages(); track message.id) {
+        <app-message-item
+                [message]="message"
+                [authorName]="getAuthorName(message.author_id)"
+                [canDelete]="canDelete(message)"
+                (deleteRequested)="deleteRequested.emit($event)"
+        />
+    }
+
+}

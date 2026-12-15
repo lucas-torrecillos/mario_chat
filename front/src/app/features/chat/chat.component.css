@@ -1,0 +1,95 @@
+:host {
+    display: block;
+    width: 100%;
+}
+
+/* Main chat layout */
+.chat-layout {
+    display: grid;
+    grid-template-columns: 72px 240px minmax(0, 1fr);
+    height: calc(100dvh - 4rem);
+    background: #313338;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+/* Common button configuration */
+button {
+    font: inherit;
+    border: none;
+    cursor: pointer;
+    color: inherit;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Channel sidebar container */
+.channels {
+    background: #2b2d31;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+/* Main conversation */
+.conversation {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* Conversation header */
+.conversation-header {
+    padding: 16px;
+    min-height: 56px;
+    border-bottom: 1px solid #202225;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.conversation-header button {
+    background: #404249;
+    border-radius: 5px;
+    padding: 6px 12px;
+}
+
+/* Realtime connection status */
+.realtime-status {
+    font-size: 12px;
+    color: #ed4245;
+}
+
+.realtime-status.online {
+    color: #23a55a;
+}
+
+/* Community joining button */
+.send-button {
+    background: var(--mario-red);
+    padding: 10px 20px;
+    border-radius: 6px;
+    font-weight: bold;
+}
+
+.send-button:hover:not(:disabled) {
+    background: var(--mario-red-hover);
+}
+
+/* Empty state */
+.empty-state {
+    margin: auto;
+    padding: 24px;
+    text-align: center;
+}
+
+/* Error messages */
+.error-message {
+    padding: 12px 20px;
+    color: var(--discord-danger);
+}
