@@ -20,6 +20,9 @@ export class CommunitySettingsComponent {
     readonly updateRequested = output<UpdateCommunityRequest>();
     readonly deleteRequested = output<void>();
 
+    readonly isOwner = input(false);
+    readonly leaveRequested = output<void>();
+
     //Submit community settings
     submitSettings(name: string, description: string): void {
         const trimmedName = name.trim();

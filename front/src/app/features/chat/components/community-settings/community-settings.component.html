@@ -4,50 +4,50 @@
         (click)="expanded.set(!expanded())">
     Community settings
 </button>
-
-@if (expanded()) {
-    <div class="settings-panel">
-
-        <h3>Community settings</h3>
-
-        <label for="settings-name">Community name</label>
-        <input
-            #name
-            id="settings-name"
-            type="text"
-            [value]="community().name"
-            maxlength="100"
-            [disabled]="saving()"
-        />
-
-        <label for="settings-description">Description</label>
-        <textarea
-            #description
-            id="settings-description"
-            [value]="community().description"
-            maxlength="1000"
-            [disabled]="saving()">
+@if (isOwner()) {
+    @if (expanded()) {
+        <div class="settings-panel">
+            <h3>Community settings</h3>
+            <label for="settings-name">Community name</label>
+            <input
+                #name
+                id="settings-name"
+                type="text"
+                [value]="community().name"
+                maxlength="100"
+                [disabled]="saving()"
+            />
+            <label for="settings-description">Description</label>
+            <textarea
+                #description
+                id="settings-description"
+                [value]="community().description"
+                maxlength="1000"
+                [disabled]="saving()">
     </textarea>
-
-        @if (error()) {
-            <p class="error">{{ error() }}</p>
-        }
-
-        <button
-                class="save-button"
-                [disabled]="saving()"
-                (click)="submitSettings(name.value, description.value)">
-            {{ saving() ? 'Saving...' : 'Save changes' }}
-        </button>
-
-        <hr/>
-
-        <button
-                class="delete-button"
-                [disabled]="saving()"
-                (click)="deleteRequested.emit()">
-            Delete community
-        </button>
-
-    </div>
+            @if (error()) {
+                <p class="error">{{ error() }}</p>
+            }
+            <button
+                    class="save-button"
+                    [disabled]="saving()"
+                    (click)="submitSettings(name.value, description.value)">
+                {{ saving() ? 'Saving...' : 'Save changes' }}
+            </button>
+            <hr/>
+            <button
+                    class="delete-button"
+                    [disabled]="saving()"
+                    (click)="deleteRequested.emit()">
+                Delete community
+            </button>
+        </div>
+    }
+} @else {
+    <button
+            class="delete-button"
+            [disabled]="saving()"
+            (click)="leaveRequested.emit()">
+        Leave community
+    </button>
 }

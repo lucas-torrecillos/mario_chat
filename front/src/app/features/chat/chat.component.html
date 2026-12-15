@@ -57,14 +57,16 @@
 
         <!--Community settings-->
         @if (selectedCommunity(); as community) {
-            @if (isOwner()) {
+            @if (currentRole()) {
                 <app-community-settings
                         [community]="community"
+                        [isOwner]="isOwner()"
                         [(expanded)]="communitySettingsOpen"
                         [saving]="savingCommunity()"
                         [error]="communitySettingsError()"
                         (updateRequested)="updateCommunity($event)"
                         (deleteRequested)="deleteCommunity()"
+                        (leaveRequested)="leaveCommunity()"
                 />
             }
         }
@@ -80,6 +82,8 @@
                     [error]="memberError()"
                     (roleChangeRequested)="updateMemberRole($event)"
                     (kickRequested)="kickMember($event)"
+                    [presences]="presences()"
+                    [connected]="realtimeService.connected()"
             />
         }
 

@@ -51,6 +51,7 @@
     place-items: center;
     font-weight: bold;
     flex-shrink: 0;
+    position: relative;
 }
 
 .member-identity {
@@ -108,4 +109,32 @@
 .error {
     color: var(--discord-danger);
     font-size: 12px;
+}
+
+/* Member presence indicator */
+.presence-indicator {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    border: 3px solid #232428;
+    border-radius: 50%;
+    background: #747f8d;
+}
+
+.presence-indicator.online {
+    background: #23a55a;
+}
+
+.presence-indicator.idle {
+    background: #f0b232;
+}
+
+.presence-indicator.dnd {
+    background: #ed4245;
+}
+
+.presence-indicator.offline {
+    background: #80848e;
 }

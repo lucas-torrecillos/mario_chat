@@ -14,7 +14,7 @@ import {
 } from '../../core/models/community.model';
 import {Message, UpdateChannelRequest, UpdateCommunityRequest} from '../../core/models/chat.model';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {RealtimeEvent, RealtimeService} from '../../core/services/realtime.service';
+import {PresenceStatus, RealtimeEvent, RealtimeService} from '../../core/services/realtime.service';
 import {CommunitySidebarComponent} from './components/community-sidebar/community-sidebar.component';
 import {ChannelSidebarComponent} from './components/channel-sidebar/channel-sidebar.component';
 import {UserPanelComponent} from './components/user-panel/user-panel.component';
@@ -149,6 +149,10 @@ export class ChatComponent implements OnInit, OnDestroy {
     readonly savingMember = signal(false);
     readonly memberError = signal('');
 
+    //Community member presence
+    readonly presences = signal<Record<string, PresenceStatus>>({});
+
+
     ngOnInit(): void {
         //Listen for realtime events
         this.realtimeService.events$
@@ -188,6 +192,8 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Select a community and retrieve its channels
     async selectCommunity(community: Community): Promise<void> {
+        this.presences.set({});
+
         this.memberError.set('');
 
         //Reset channel settings
@@ -386,6 +392,12 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Handle incoming realtime events
     private handleRealtimeEvent(event: RealtimeEvent): void {
+        //Update user presence
+        if (event.type === 'PresenceUpdate') {
+            this.presences.update(presences => ({...presences, [event.payload.user_id]: event.payload.status}));
+            return;
+        }
+
         if (event.type === 'TypingStart') {
             if (event.payload.channel_id === this.selectedChannel()?.id && event.payload.user_id !== this.authService.currentUser()?.id) {
                 this.showTypingUser(event.payload.user_id);
@@ -874,4 +886,30 @@ export class ChatComponent implements OnInit, OnDestroy {
         }
     }
 
+    //Leave the selected community
+    async leaveCommunity(): Promise<void> {
+        const community = this.selectedCommunity();
+
+        if (!community || !this.currentRole() || this.isOwner() || this.savingCommunity()) return;
+
+        //Ask for confirmation
+        if (!window.confirm(`Are you sure you want to leave ${community.name}?`)) return;
+
+        this.savingCommunity.set(true);
+        this.communitySettingsError.set('');
+
+        try {
+            await firstValueFrom(this.communityService.leaveCommunity(community.id));
+            if (this.selectedCommunity()?.id !== community.id) return;
+            this.communitySettingsOpen.set(false)
+            //Reload the community directory
+            await this.loadCommunities();
+        } catch {
+            if (this.selectedCommunity()?.id === community.id) {
+                this.communitySettingsError.set('Unable to leave community.');
+            }
+        } finally {
+            this.savingCommunity.set(false);
+        }
+    }
 }

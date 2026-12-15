@@ -6,35 +6,34 @@
 
 @if (expanded()) {
     <div class="members-panel">
-
         @if (error()) {
             <p class="error">{{ error() }}</p>
         }
-
         @for (member of members(); track member.user_id) {
             <div class="member">
-
                 <div class="member-info">
-
                     <div class="member-avatar">
                         {{ getMemberName(member).charAt(0).toUpperCase() }}
+                        <span
+                                class="presence-indicator"
+                                [class.online]="getPresence(member) === 'ONLINE'"
+                                [class.idle]="getPresence(member) === 'IDLE'"
+                                [class.dnd]="getPresence(member) === 'DND'"
+                                [class.offline]="getPresence(member) === 'OFFLINE'"
+                                [title]="getPresence(member)">
+                        </span>
                     </div>
-
                     <div class="member-identity">
                         <strong>{{ getMemberName(member) }}</strong>
-
                         <span
                                 class="member-role"
                                 [class.owner]="member.role === 'owner'"
                                 [class.moderator]="member.role === 'moderator'">
-              {{ member.role }}
-            </span>
+                                {{ member.role }}
+                        </span>
                     </div>
-
                 </div>
-
                 <div class="member-actions">
-
                     @if (canChangeRole(member)) {
                         <button
                                 class="role-button"
@@ -43,7 +42,6 @@
                             {{ member.role === 'moderator' ? 'Demote' : 'Promote' }}
                         </button>
                     }
-
                     @if (canKick(member)) {
                         <button
                                 class="kick-button"
@@ -52,13 +50,10 @@
                             Kick
                         </button>
                     }
-
                 </div>
-
             </div>
         } @empty {
             <p>No members found.</p>
         }
-
     </div>
 }
