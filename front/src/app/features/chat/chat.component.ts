@@ -4,7 +4,13 @@ import {firstValueFrom} from 'rxjs';
 import {AuthService} from '../../core/services/auth.service';
 import {ChatService} from '../../core/services/chat.service';
 import {CommunityService} from '../../core/services/community.service';
-import {Community, Channel, Member} from '../../core/models/community.model';
+import {
+    Community,
+    Channel,
+    Member,
+    CreateCommunityRequest,
+    CreateChannelRequest
+} from '../../core/models/community.model';
 import {Message} from '../../core/models/chat.model';
 import {OnDestroy, DestroyRef} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
@@ -81,6 +87,13 @@ export class ChatComponent implements OnInit, OnDestroy {
     private unreadTimer: number | null = null;
     private unreadRequest = 0;
 
+    communityFormOpen = signal(false);
+    readonly creatingCommunity = signal(false);
+    readonly communityCreationError = signal('');
+
+    channelFormOpen = signal(false);
+    readonly creatingChannel = signal(false);
+    readonly channelCreationError = signal('');
     messageContent = '';
 
     //Retrieve the current user's role
@@ -140,6 +153,10 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Select a community and retrieve its channels
     async selectCommunity(community: Community): Promise<void> {
+        //Reset the channel creation form
+        this.channelFormOpen.set(false);
+        this.channelCreationError.set('');
+
         //Reset unread counts when changing community
         ++this.unreadRequest;
         this.unreadCounts.set({});
@@ -435,6 +452,72 @@ export class ChatComponent implements OnInit, OnDestroy {
             await this.refreshUnreadCounts();
         } catch (error) {
             console.warn('Unable to update read state.', error)
+        }
+    }
+
+    //Create a new community
+    async createCommunity(payload: CreateCommunityRequest): Promise<void> {
+        if (this.creatingCommunity()) return;
+        this.creatingCommunity.set(true);
+        this.communityCreationError.set('');
+        try {
+            const community = await firstValueFrom(
+                this.communityService.createCommunity(payload)
+            );
+            //Add the new community to the sidebar
+            this.communities.update(communities => [community, ...communities,]);
+            //Close the creation form
+            this.communityFormOpen.set(false);
+            //Open the newly created community
+            await this.selectCommunity(community);
+        } catch {
+            this.communityCreationError.set('Unable to create community.');
+        } finally {
+            this.creatingCommunity.set(false);
+        }
+    }
+
+    //Create a new channel
+    async createChannel(payload: CreateChannelRequest): Promise<void> {
+        const community = this.selectedCommunity();
+
+        if (!community || !this.canModerate() || this.creatingChannel()) return;
+
+        this.creatingChannel.set(true);
+        this.channelCreationError.set('');
+
+        try {
+            //Place the new channel after existing channels
+            const position = Math.max(
+                -1,
+                ...this.channels().map(channel => channel.position)
+            ) + 1;
+
+            const channel = await firstValueFrom(
+                this.communityService.createChannel(community.id, {
+                    ...payload,
+                    position,
+                })
+            );
+
+            if (this.selectedCommunity()?.id !== community.id) return;
+
+            //Add the channel to the sidebar
+            this.channels.update(channels => [...channels, channel]);
+
+            //Close the creation form
+            this.channelFormOpen.set(false);
+
+            //Open the newly created channel
+            await this.selectChannel(channel);
+
+            void this.refreshUnreadCounts();
+        } catch {
+            if (this.selectedCommunity()?.id === community.id) {
+                this.channelCreationError.set('Unable to create channel.');
+            }
+        } finally {
+            this.creatingChannel.set(false);
         }
     }
 }

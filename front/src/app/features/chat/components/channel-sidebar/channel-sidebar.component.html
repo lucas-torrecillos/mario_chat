@@ -3,8 +3,21 @@
 </header>
 
 <div class="channel-list">
-    <h3>TEXT CHANNELS</h3>
 
+    <div class="channel-list-header">
+        <h3>TEXT CHANNELS</h3>
+
+        @if (canManage()) {
+            <button
+                    class="create-button"
+                    title="Create channel"
+                    (click)="createOpen.set(true)">
+                +
+            </button>
+        }
+    </div>
+
+    <!--Channel list-->
     @for (channel of channels(); track channel.id) {
         <button
                 class="channel-button"
@@ -22,4 +35,56 @@
 
         </button>
     }
+
+    <!--Channel creation form-->
+    @if (createOpen() && canManage()) {
+        <div class="creation-form">
+
+            <h3>Create channel</h3>
+
+            <label for="channel-name">Channel name</label>
+            <input
+                #name
+                id="channel-name"
+                type="text"
+                maxlength="64"
+                placeholder="new-channel"
+                [disabled]="creating()"
+            />
+
+            <label for="channel-type">Channel type</label>
+            <select #type id="channel-type" [disabled]="creating()">
+                <option value="discussion">Discussion</option>
+                <option value="announcement">Announcement</option>
+            </select>
+
+            <label for="channel-visibility">Visibility</label>
+            <select #visibility id="channel-visibility" [disabled]="creating()">
+                <option value="standard">Standard</option>
+                <option value="moderator_only">Moderators only</option>
+            </select>
+
+            @if (creationError()) {
+                <p class="creation-error">{{ creationError() }}</p>
+            }
+
+            <div class="creation-actions">
+                <button
+                        class="cancel-button"
+                        [disabled]="creating()"
+                        (click)="createOpen.set(false)">
+                    Cancel
+                </button>
+
+                <button
+                        class="confirm-button"
+                        [disabled]="creating()"
+                        (click)="submitCreation(name.value, type.value, visibility.value)">
+                    {{ creating() ? 'Creating...' : 'Create' }}
+                </button>
+            </div>
+
+        </div>
+    }
+
 </div>

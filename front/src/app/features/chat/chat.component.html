@@ -4,7 +4,11 @@
     <app-community-sidebar
             [communities]="communities()"
             [selectedCommunityId]="selectedCommunity()?.id ?? null"
+            [(createOpen)]="communityFormOpen"
+            [creating]="creatingCommunity()"
+            [creationError]="communityCreationError()"
             (communitySelected)="selectCommunity($event)"
+            (createRequested)="createCommunity($event)"
     />
 
     <!--Channel sidebar-->
@@ -15,7 +19,12 @@
                 [channels]="channels()"
                 [selectedChannelId]="selectedChannel()?.id ?? null"
                 [unreadCounts]="unreadCounts()"
+                [canManage]="canModerate()"
+                [(createOpen)]="channelFormOpen"
+                [creating]="creatingChannel()"
+                [creationError]="channelCreationError()"
                 (channelSelected)="selectChannel($event)"
+                (createRequested)="createChannel($event)"
         />
 
         <app-user-panel

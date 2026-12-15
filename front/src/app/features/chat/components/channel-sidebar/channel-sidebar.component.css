@@ -64,3 +64,85 @@
     font-size: 11px;
     text-align: center;
 }
+
+/* Channel list header */
+.channel-list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* Channel creation button */
+.create-button {
+    background: transparent;
+    color: var(--discord-text-muted);
+    border: none;
+    cursor: pointer;
+    font-size: 24px;
+}
+
+.create-button:hover {
+    color: white;
+}
+
+/* Channel creation form */
+.creation-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    margin-top: 12px;
+    background: #232428;
+    border-radius: 8px;
+}
+
+.creation-form label {
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.creation-form input,
+.creation-form select {
+    width: 100%;
+    box-sizing: border-box;
+    background: #1e1f22;
+    color: white;
+    padding: 8px;
+    border: none;
+    border-radius: 5px;
+    font: inherit;
+}
+
+/* Creation actions */
+.creation-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.creation-actions button {
+    flex: 1;
+    padding: 8px;
+    border: none;
+    border-radius: 5px;
+    color: white;
+    cursor: pointer;
+    font: inherit;
+}
+
+.cancel-button {
+    background: #404249;
+}
+
+.confirm-button {
+    background: var(--mario-red);
+}
+
+.creation-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.creation-error {
+    color: var(--discord-danger);
+    font-size: 12px;
+}
