@@ -1,60 +1,56 @@
-# Documentation du projet Mario Chat
+# Mario Chat — Design Documentation
 
-Cette documentation décrit l'état **réel de la branche `main`** du dépôt `projet_mario_chat` (commit de référence `58fd849`, 15 décembre 2026). Elle sert de documentation de reprise pour une équipe qui découvrirait le projet.
+This directory documents the current submitted source snapshot and the intended evolution of Mario Chat. Existing architecture documents, ADRs, RFCs and component specifications are retained in their original language and structure. Some were written against an earlier `main` reference and discuss an alternative `objectif` branch. The current source code takes precedence; branch-only proposals and planned improvements must not be reported as implemented without verification.
 
-> **Règle de lecture.** Le code de `main` est la source de vérité. Les documents signalent explicitement les écarts entre le code, les README et les branches non fusionnées. Les éléments présents uniquement dans une autre branche sont dans la section « conçu mais non développé » et ne doivent pas être considérés comme livrés sur `main`.
+## Architecture and specifications
 
-## Arborescence
-
-| Document | Contenu |
+| Document | Scope |
 |---|---|
-| [`architecture/vue-ensemble.md`](architecture/vue-ensemble.md) | Contexte, services, flux, routage, déploiement |
-| [`architecture/modele-donnees.md`](architecture/modele-donnees.md) | Schémas PostgreSQL, Redis, contrats de données |
-| [`architecture/securite.md`](architecture/securite.md) | Authentification, autorisations, secrets, menaces, marges de durcissement |
-| [`architecture/temps-reel.md`](architecture/temps-reel.md) | WebSocket, présence, Redis Pub/Sub, gRPC Realtime |
-| [`decisions/`](decisions/) | 9 ADR (Architecture Decision Records) |
-| [`rfc/`](rfc/) | 6 RFC de conception et de convergence |
-| [`specifications/`](specifications/) | Spécifications détaillées par composant et contrats inter-services |
-| [`user-stories/user-stories.md`](user-stories/user-stories.md) | Histoires utilisateur, critères d'acceptation et traçabilité |
-| [`plans/plan-implementation.md`](plans/plan-implementation.md) | Plan de reprise / feuille de route |
-| [`plans/fonctionnalites-non-developpees.md`](plans/fonctionnalites-non-developpees.md) | Inventaire détaillé du conçu non livré (branche `objectif`) |
-| [`plans/ecarts-documentation-et-dette.md`](plans/ecarts-documentation-et-dette.md) | Écarts doc/code, bugs connus, dette technique |
-| [`ops/exploitation-locale.md`](ops/exploitation-locale.md) | Lancement, configuration, diagnostic, sécurité locale |
+| [Architecture overview](architecture/vue-ensemble.md) | Components, deployment, routing and sequence diagrams |
+| [Data model](architecture/modele-donnees.md) | PostgreSQL schemas, Redis and service ownership |
+| [Security](architecture/securite.md) | Authentication, authorization and trust boundaries |
+| [Real-time architecture](architecture/temps-reel.md) | WebSocket, gRPC and Redis Pub/Sub |
+| [Auth specification](specifications/auth-service.md) | Accounts, sessions and profiles |
+| [Community specification](specifications/community-service.md) | Communities, members, channels and permissions |
+| [Chat specification](specifications/chat-service.md) | Messages, pagination and read states |
+| [Frontend specification](specifications/frontend.md) | Angular components, services and interactions |
+| [Infrastructure specification](specifications/infrastructure.md) | Compose topology, routing and configuration |
+| [Shared contracts](specifications/contrats.md) | HTTP, gRPC and WebSocket contracts |
 
-## Synthèse de l'état de `main`
+## Architecture Decision Records
 
-- **4 composants exécutables** : `auth_service` (Rust/Axum/PostgreSQL/Redis), `community_service` (Rust/Axum/PostgreSQL/Redis/WebSocket + serveur gRPC Realtime), `chat_service` (Rust/Axum/PostgreSQL + client gRPC), `front` (Angular 22 standalone).
-- **1 passerelle** : Traefik v3.2 exposant `/api/*` et `/ws`, plus un dashboard sur le port 8090.
-- **3 bases PostgreSQL isolées** : `identity_db`, `community_db`, `messaging_db`, sur une seule instance PostgreSQL 16 (script d'init). Aucune clé étrangère inter-bases.
-- **1 Redis** : rate limiting des connexions, présence (TTL 45 s), bus Pub/Sub des événements de salon.
-- **Sécurité** : JWT RS256 signés par `auth_service`, refresh tokens opaques hachés SHA-256 et rotatifs, Argon2id pour les mots de passe, token de service interne `x-internal-token` entre `chat_service` et `community_service`.
-- **Temps réel** : `chat_service` publie via gRPC vers `community_service`, qui diffuse par Redis Pub/Sub vers les sessions WebSocket locales abonnées à un salon.
-- **Niveau de maturité** : le parcours nominal fonctionne, mais les tests sont très limités (6 tests unitaires Rust, 1 spec front générée et probablement obsolète), l'observabilité est partielle, et plusieurs contrats/documentations sont incohérents. Voir [`plans/ecarts-documentation-et-dette.md`](plans/ecarts-documentation-et-dette.md).
+- [ADR-001 — Rust microservices and shared workspace](decisions/ADR-001-microservices-rust-axum.md)
+- [ADR-002 — PostgreSQL database isolation](decisions/ADR-002-isolation-postgresql-par-service.md)
+- [ADR-003 — RS256 and rotating refresh tokens](decisions/ADR-003-jwt-rs256-et-refresh-rotatif.md)
+- [ADR-004 — Traefik gateway](decisions/ADR-004-passerelle-traefik.md)
+- [ADR-005 — Community/Chat separation and internal API](decisions/ADR-005-decoupage-community-chat-et-api-interne.md)
+- [ADR-006 — WebSocket, Redis and gRPC](decisions/ADR-006-temps-reel-websocket-redis-grpc.md)
+- [ADR-007 — Shared contracts and telemetry](decisions/ADR-007-contrats-partages-et-telemetrie.md)
+- [ADR-008 — Angular standalone and signals](decisions/ADR-008-frontend-angular-standalone.md)
+- [ADR-009 — Environment configuration and secrets](decisions/ADR-009-configuration-secrets-env.md)
 
-## Conventions de statut utilisées
+## RFCs
 
-- **Implémenté (`main`)** : comportement vérifié dans le code de `main`.
-- **Partiel (`main`)** : présent mais avec une limite fonctionnelle ou un cas non couvert.
-- **Conçu non développé (`objectif`)** : présent sur la branche `objectif` uniquement, avec les fichiers et règles connus pour permettre la reprise.
-- **Écart / dette** : affirmation d'un README ou commentaire contredite par le code de `main`.
+- [RFC-001 — Authentication, sessions and profiles](rfc/RFC-001-authentification-sessions-profil.md)
+- [RFC-002 — Communities, roles, channels and invitations](rfc/RFC-002-communautes-roles-salons-invitations.md)
+- [RFC-003 — Messaging and read states](rfc/RFC-003-messagerie-read-states.md)
+- [RFC-004 — Real-time transport](rfc/RFC-004-temps-reel.md)
+- [RFC-005 — Event contracts and convergence](rfc/RFC-005-contrats-evenements-et-convergence.md)
+- [RFC-006 — Operations and observability](rfc/RFC-006-exploitation-observabilite-configuration.md)
 
-## Documents de décision (index rapide)
+## Product, delivery and operations
 
-### ADR
-- [ADR-001](decisions/ADR-001-microservices-rust-axum.md) — Microservices Rust/Axum et workspace partagé
-- [ADR-002](decisions/ADR-002-isolation-postgresql-par-service.md) — Isolation PostgreSQL par service
-- [ADR-003](decisions/ADR-003-jwt-rs256-et-refresh-rotatif.md) — JWT RS256 et refresh tokens rotatifs
-- [ADR-004](decisions/ADR-004-passerelle-traefik.md) — Passerelle unique Traefik
-- [ADR-005](decisions/ADR-005-decoupage-community-chat-et-api-interne.md) — Découpage community/chat et API interne
-- [ADR-006](decisions/ADR-006-temps-reel-websocket-redis-grpc.md) — Temps réel WebSocket / Redis / gRPC
-- [ADR-007](decisions/ADR-007-contrats-partages-et-telemetrie.md) — Contrats partagés et télémétrie
-- [ADR-008](decisions/ADR-008-frontend-angular-standalone.md) — Frontend Angular standalone et signals
-- [ADR-009](decisions/ADR-009-configuration-secrets-env.md) — Configuration et secrets par variables d'environnement
+| Document | Scope |
+|---|---|
+| [User stories](user-stories/user-stories.md) | Scope and verifiable acceptance criteria |
+| [Implementation plan](plans/plan-implementation.md) | Release gate and prioritized development roadmap |
+| [Designed but not delivered](plans/fonctionnalites-non-developpees.md) | Future capabilities and availability/scaling design |
+| [Documentation gaps and technical debt](plans/ecarts-documentation-et-dette.md) | Known risks and remediation |
+| [Local operations](ops/exploitation-locale.md) | Installation, diagnostics, updates and data retention |
+| [Root README](../README.md) | Project introduction and local setup |
 
-### RFC
-- [RFC-001](rfc/RFC-001-authentification-sessions-profil.md) — Authentification, sessions et profil
-- [RFC-002](rfc/RFC-002-communautes-roles-salons-invitations.md) — Communautés, rôles, salons et invitations
-- [RFC-003](rfc/RFC-003-messagerie-read-states.md) — Messagerie, historique et états de lecture
-- [RFC-004](rfc/RFC-004-temps-reel.md) — Temps réel : WebSocket, présence et gRPC
-- [RFC-005](rfc/RFC-005-contrats-evenements-et-convergence.md) — Contrats d'événements et convergence `main` / `objectif`
-- [RFC-006](rfc/RFC-006-exploitation-observabilite-configuration.md) — Exploitation, probes, observabilité et configuration
+## Current status
+
+The local MVP comprises Auth, Community and Chat Rust services, Angular, Traefik, PostgreSQL and Redis. Message persistence and read-state updates are implemented; live event delivery is best-effort. Public and private communities, public profile lookup and polling-based presence are present. The profile screen is currently read-only despite the backend update API. Automatic reconnection, UI history pagination, full mobile responsiveness, light theme support and production redundancy are not delivered in this snapshot. See the debt register and roadmap for the remaining work.
+
+Status labels throughout the documentation distinguish implementation from partial implementation and design proposals. Source inspection is not equivalent to a passed runtime test. Acceptance criteria in the user stories are intended to be executed and recorded before release.
