@@ -12,6 +12,7 @@ import {
     Member,
     PaginatedCommunitiesResponse
 } from '../models/community.model';
+import { MemberPresence } from '../models/community.model';
 
 @Injectable({
     providedIn: 'root',
@@ -69,6 +70,13 @@ export class CommunityService {
     //Retrieve the members of a community
     getMembers(communityId: string): Observable<Member[]> {
         return this.http.get<Member[]>(`${this.baseUrl}/communities/${communityId}/members`);
+    }
+
+    //Retrieve community member presences
+    getPresences(communityId: string): Observable<MemberPresence[]> {
+        return this.http.get<MemberPresence[]>(
+            `${this.baseUrl}/communities/${communityId}/presences`
+        );
     }
 
     //Generate a new invitation code

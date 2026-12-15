@@ -169,6 +169,8 @@ export class ChatComponent implements OnInit, OnDestroy {
         untracked(() => this.loadUserProfiles(userIds));
     });
 
+    private presenceRequest = 0;
+
     ngOnInit(): void {
         //Listen for realtime events
         this.realtimeService.events$
@@ -178,8 +180,10 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.realtimeService.connect();
         void this.loadCommunities();
         //Refresh unread message counters every ten seconds
+        //Refresh unread counters and member presences
         this.unreadTimer = window.setInterval(() => {
             void this.refreshUnreadCounts();
+            void this.refreshPresences();
         }, 10000);
     }
 
@@ -191,6 +195,7 @@ export class ChatComponent implements OnInit, OnDestroy {
             window.clearInterval(this.unreadTimer);
         }
         ++this.unreadRequest;
+        ++this.presenceRequest;
     }
 
     //Retrieve joined and public communities
@@ -307,6 +312,7 @@ export class ChatComponent implements OnInit, OnDestroy {
             this.channels.set(channels);
             void this.refreshUnreadCounts();
             this.members.set(members);
+            void this.refreshPresences();
 
             if (channels.length > 0) {
                 await this.selectChannel(channels[0]);
@@ -993,6 +999,31 @@ export class ChatComponent implements OnInit, OnDestroy {
                         console.warn(`Unable to retrieve profile ${userId}`);
                     },
                 });
+        }
+    }
+
+    //Refresh community member presences
+    private async refreshPresences(): Promise<void> {
+        const community = this.selectedCommunity();
+        if (!community || !this.currentRole()) return;
+        const request = ++this.presenceRequest;
+        const communityRequest = this.communityRequest;
+        try {
+            const presences = await firstValueFrom(
+                this.communityService.getPresences(community.id)
+            );
+            if (request !== this.presenceRequest ||
+                communityRequest !== this.communityRequest) return;
+            const statuses: Record<string, PresenceStatus> = {};
+            for (const presence of presences) {
+                statuses[presence.user_id] = presence.status;
+            }
+            this.presences.set(statuses);
+        } catch {
+            if (request === this.presenceRequest &&
+                communityRequest === this.communityRequest) {
+                this.presences.set({});
+            }
         }
     }
 }
