@@ -25,3 +25,9 @@ export interface RegisterRequest {
   password: string;
   avatar_key?: string;
 }
+
+export interface UserProfile {
+  id: string;
+  username: string;
+  avatar_key: string;
+}

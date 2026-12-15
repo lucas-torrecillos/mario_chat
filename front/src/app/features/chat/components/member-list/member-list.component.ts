@@ -2,6 +2,7 @@ import {Component, input, output, signal} from '@angular/core';
 import {CommunityRole, Member,} from '../../../../core/models/community.model';
 import {PresenceStatus} from "../../../../core/services/realtime.service";
 import { UserAvatarComponent } from '../user-avatar/user-avatar.component';
+import {UserProfile} from '../../../../core/models/auth.model';
 
 @Component({
     selector: 'app-member-list',
@@ -34,13 +35,24 @@ export class MemberListComponent {
     readonly connected = input(false);
     readonly currentAvatarKey = input<string | null>(null);
 
+    readonly userProfiles = input<Record<string, UserProfile>>({});
+
     //Display the member's identity
     getMemberName(member: Member): string {
         if (member.user_id === this.currentUserId()) {
             return this.currentUsername();
         }
 
-        return `User ${member.user_id.slice(0, 8)}`;
+        return this.userProfiles()[member.user_id]?.username ?? `User ${member.user_id.slice(0, 8)}`;
+    }
+
+    //Retrieve the member's avatar
+    getMemberAvatar(member: Member): string | null {
+        if (member.user_id === this.currentUserId()) {
+            return this.currentAvatarKey();
+        }
+
+        return this.userProfiles()[member.user_id]?.avatar_key ?? null;
     }
 
     //Check if the current user can change a member's role

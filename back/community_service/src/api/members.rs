@@ -1,8 +1,8 @@
 use axum::Json;
+use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, patch, post};
-use axum::Router;
 use uuid::Uuid;
 
 use crate::dto::{InviteCodeResponse, MemberResponse, UpdateMemberRoleRequest};
@@ -10,6 +10,7 @@ use crate::error::AppError;
 use crate::middleware::auth::AuthUser;
 use crate::service::member_service;
 use crate::state::AppState;
+use shared_contracts::PresenceUpdate;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -25,10 +26,8 @@ pub fn routes() -> Router<AppState> {
             "/communities/{id}/members/{user_id}/role",
             patch(update_member_role),
         )
-        .route(
-            "/communities/{id}/members/{user_id}",
-            delete(kick_member),
-        )
+        .route("/communities/{id}/members/{user_id}", delete(kick_member))
+        .route("/communities/{id}/presences", get(list_presences))
 }
 
 async fn join_public(
@@ -94,4 +93,26 @@ async fn kick_member(
 ) -> Result<StatusCode, AppError> {
     member_service::kick_member(&state.pool, id, user_id, auth.user_id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+//Retrieve the presence of community members
+async fn list_presences(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<PresenceUpdate>>, AppError> {
+    let members = member_service::list_members(
+        &state.pool,
+        id,
+        auth.user_id
+    ).await?;
+    let mut presences = Vec::with_capacity(members.len());
+    for member in members {
+        let presence = state.presence
+            .get_presence(member.user_id)
+            .await
+            .map_err(|error| AppError::Internal(error.to_string()))?;
+        presences.push(presence);
+    }
+    Ok(Json(presences))
 }

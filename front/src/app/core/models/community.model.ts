@@ -69,3 +69,9 @@ export interface CreateChannelRequest {
 
 export class UpdateChannelRequest {
 }
+
+export interface MemberPresence {
+    user_id: string;
+    status: 'ONLINE' | 'IDLE' | 'DND' | 'OFFLINE';
+    updated_at: string;
+}

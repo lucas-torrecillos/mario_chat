@@ -119,6 +119,7 @@
                     [currentUserId]="authService.currentUser()?.id ?? null"
                     [currentUsername]="authService.currentUser()?.username ?? ''"
                     [currentAvatarKey]="authService.currentUser()?.avatar_key ?? null"
+                    [userProfiles]="userProfiles()"
                     [canModerate]="canModerate()"
                     (deleteRequested)="deleteMessage($event)"
             />
@@ -150,6 +151,7 @@
                     [currentUserId]="authService.currentUser()?.id ?? null"
                     [currentUsername]="authService.currentUser()?.username ?? ''"
                     [currentAvatarKey]="authService.currentUser()?.avatar_key ?? null"
+                    [userProfiles]="userProfiles()"
                     [currentRole]="currentRole()"
                     [saving]="savingMember()"
                     [error]="memberError()"

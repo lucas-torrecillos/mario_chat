@@ -1,6 +1,7 @@
 import {Component, input, output} from '@angular/core';
 import {Message} from '../../../../core/models/chat.model';
 import {MessageItemComponent} from '../message-item/message-item.component';
+import {UserProfile} from '../../../../core/models/auth.model';
 
 @Component({
     selector: 'app-message-list',
@@ -21,6 +22,8 @@ export class MessageListComponent {
     //Event emitted when a message deletion is requested
     readonly deleteRequested = output<Message>();
 
+    readonly userProfiles = input<Record<string, UserProfile>>({});
+
     //Check message deletion permissions
     canDelete(message: Message): boolean {
         return message.author_id === this.currentUserId() || this.canModerate();
@@ -31,7 +34,14 @@ export class MessageListComponent {
         if (authorId === this.currentUserId()) {
             return this.currentUsername();
         }
+        return this.userProfiles()[authorId]?.username ?? `User ${authorId.slice(0, 8)}`;
+    }
 
-        return `User ${authorId.slice(0, 8)}`;
+    //Retrieve the author's avatar
+    getAuthorAvatar(authorId: string): string | null {
+        if (authorId === this.currentUserId()) {
+            return this.currentAvatarKey();
+        }
+        return this.userProfiles()[authorId]?.avatar_key ?? null;
     }
 }
