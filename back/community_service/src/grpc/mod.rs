@@ -9,6 +9,8 @@ use shared_contracts::{PresenceStatus, RealtimeEvent};
 use std::net::SocketAddr;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
+use std::sync::Arc;
+use tonic::service::Interceptor;
 
 use crate::state::AppState;
 
@@ -22,6 +24,17 @@ impl RealtimeGrpcService {
     }
 }
 
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
 fn map_status_to_proto(status: PresenceStatus) -> i32 {
     let proto_enum = match status {
         PresenceStatus::Online => ProtoPresenceStatus::Online,
@@ -30,6 +43,26 @@ fn map_status_to_proto(status: PresenceStatus) -> i32 {
         PresenceStatus::Offline => ProtoPresenceStatus::Offline,
     };
     proto_enum as i32
+}
+#[derive(Clone)]
+struct InternalTokenInterceptor {
+    expected_token: Arc<String>,
+}
+
+impl Interceptor for InternalTokenInterceptor {
+    fn call(&mut self, request: Request<()>) -> Result<Request<()>, Status> {
+        let provided = request
+            .metadata()
+            .get("x-internal-token")
+            .and_then(|val| val.to_str().ok())
+            .ok_or_else(|| Status::unauthenticated("Missing x-internal-token metadata"))?;
+
+        if !constant_time_eq(provided.as_bytes(), self.expected_token.as_bytes()) {
+            return Err(Status::unauthenticated("Invalid x-internal-token"));
+        }
+
+        Ok(request)
+    }
 }
 
 #[tonic::async_trait]
@@ -120,11 +153,41 @@ impl RealtimeService for RealtimeGrpcService {
 }
 
 pub async fn serve_grpc(addr: SocketAddr, state: AppState) -> Result<(), tonic::transport::Error> {
-    let service = RealtimeGrpcService::new(state);
-    tracing::info!(%addr, "Serveur gRPC RealtimeService démarré");
+    let expected_token = std::env::var("INTERNAL_SERVICE_TOKEN").unwrap_or_default();
+    if expected_token.is_empty() {
+        tracing::warn!("INTERNAL_SERVICE_TOKEN est vide : les appels gRPC internes seront rejetés");
+    }
+
+    let interceptor = InternalTokenInterceptor {
+        expected_token: Arc::new(expected_token),
+    };
+
+    let service = RealtimeServiceServer::with_interceptor(
+        RealtimeGrpcService::new(state),
+        interceptor,
+    );
+
+    tracing::info!(%addr, "Serveur gRPC RealtimeService démarré (protégé par x-internal-token)");
 
     tonic::transport::Server::builder()
-        .add_service(RealtimeServiceServer::new(service))
+        .add_service(service)
         .serve(addr)
         .await
+}
+#[cfg(test)]
+mod tests {
+    use super::constant_time_eq;
+
+    #[test]
+    fn constant_time_eq_matches_identical_slices() {
+        assert!(constant_time_eq(b"secret-token-123", b"secret-token-123"));
+        assert!(constant_time_eq(b"", b""));
+    }
+
+    #[test]
+    fn constant_time_eq_rejects_different_or_different_length_slices() {
+        assert!(!constant_time_eq(b"secret-token-123", b"secret-token-124"));
+        assert!(!constant_time_eq(b"secret-token-123", b"secret-token-12"));
+        assert!(!constant_time_eq(b"abc", b""));
+    }
 }
