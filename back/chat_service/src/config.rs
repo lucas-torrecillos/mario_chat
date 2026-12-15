@@ -15,6 +15,7 @@ pub struct Config {
     pub community_service_url: String,
     //Realtime Service
     pub realtime_service_url: String,
+    pub internal_service_token: String,
 }
 /* Model for a parameter
 - Ok
@@ -83,6 +84,12 @@ impl Config {
             Err(error) => return Err(error.into()),
         };
 
+        //Internal service token
+        let internal_service_token = env::var("INTERNAL_SERVICE_TOKEN")?;
+        if internal_service_token.trim().is_empty() {
+            return Err("Internal service token cannot be empty".into());
+        }
+
         Ok(Self {
             host,
             port,
@@ -93,6 +100,7 @@ impl Config {
             jwt_audience,
             community_service_url,
             realtime_service_url,
+            internal_service_token,
         })
     }
 

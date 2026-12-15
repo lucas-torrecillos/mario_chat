@@ -1,10 +1,12 @@
 import {Component, input, output, signal} from '@angular/core';
 import {CommunityRole, Member,} from '../../../../core/models/community.model';
 import {PresenceStatus} from "../../../../core/services/realtime.service";
+import { UserAvatarComponent } from '../user-avatar/user-avatar.component';
 
 @Component({
     selector: 'app-member-list',
     standalone: true,
+    imports: [UserAvatarComponent],
     templateUrl: './member-list.component.html',
     styleUrl: './member-list.component.css',
 })
@@ -17,7 +19,7 @@ export class MemberListComponent {
     readonly saving = input(false);
     readonly error = input('');
 
-    readonly expanded = signal(false);
+    readonly expanded = signal(true);
 
     //Events emitted to the parent component
     readonly roleChangeRequested = output<{
@@ -30,6 +32,7 @@ export class MemberListComponent {
     //Member presence information
     readonly presences = input<Record<string, PresenceStatus>>({});
     readonly connected = input(false);
+    readonly currentAvatarKey = input<string | null>(null);
 
     //Display the member's identity
     getMemberName(member: Member): string {

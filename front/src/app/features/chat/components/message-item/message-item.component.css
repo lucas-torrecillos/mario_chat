@@ -13,18 +13,6 @@
     background: #2e3035;
 }
 
-/* Author avatar */
-.avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: var(--mario-red);
-    display: grid;
-    place-items: center;
-    font-weight: bold;
-    flex-shrink: 0;
-}
-
 /* Message body */
 .message-body {
     flex: 1;

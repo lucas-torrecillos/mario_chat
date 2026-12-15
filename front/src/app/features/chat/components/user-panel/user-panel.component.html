@@ -1,7 +1,56 @@
-<div class="user-name">
-    {{ username() }}
+<!--Connected user information-->
+<a class="user-profile" routerLink="/profile" title="View profile">
+
+    <div class="avatar-container">
+        <app-user-avatar
+                [avatarKey]="avatarKey()"
+                [username]="username()"
+        />
+
+        <span
+                class="connection-indicator"
+                [class.online]="connected()">
+        </span>
+    </div>
+
+    <div class="user-info">
+        <span class="username">{{ username() }}</span>
+
+        <span class="user-status">
+            {{ connected() ? 'Connected' : 'Disconnected' }}
+        </span>
+    </div>
+
+</a>
+
+<!--User actions-->
+<div class="user-actions">
+
+    <a
+            class="icon-button"
+            routerLink="/profile"
+            title="Profile settings"
+            aria-label="Profile settings">
+        <svg viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>
+            <circle cx="12" cy="12" r="7"/>
+        </svg>
+
+    </a>
+
+    <button
+            class="icon-button logout-button"
+            title="Logout"
+            aria-label="Logout"
+            (click)="logoutRequested.emit()">
+        <svg viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 17l5-5-5-5"/>
+            <path d="M15 12H3"/>
+            <path d="M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/>
+        </svg>
+    </button>
 </div>
-
-<a routerLink="/profile">Profile</a>
-
-<button (click)="logoutRequested.emit()">Logout</button>

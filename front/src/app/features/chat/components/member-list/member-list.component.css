@@ -22,8 +22,6 @@
     margin-top: 8px;
     padding: 8px;
     border-radius: 8px;
-    max-height: 260px;
-    overflow-y: auto;
 }
 
 .member {
@@ -137,4 +135,10 @@
 
 .presence-indicator.offline {
     background: #80848e;
+}
+
+.member-avatar {
+    --avatar-size: 32px;
+    position: relative;
+    flex-shrink: 0;
 }

@@ -13,7 +13,10 @@
             <div class="member">
                 <div class="member-info">
                     <div class="member-avatar">
-                        {{ getMemberName(member).charAt(0).toUpperCase() }}
+                        <app-user-avatar
+                                [avatarKey]="member.user_id === currentUserId() ? currentAvatarKey() : null"
+                                [username]="getMemberName(member)"
+                        />
                         <span
                                 class="presence-indicator"
                                 [class.online]="getPresence(member) === 'ONLINE'"

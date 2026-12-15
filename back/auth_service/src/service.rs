@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 
 use crate::error::AuthError;
-use crate::model::{PublicUser, User};
+use crate::model::{PublicUser, User, UserProfile};
 use crate::state::AppState;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -147,6 +147,22 @@ impl AuthService {
             .await?
             .ok_or(AuthError::NotFound)?;
         Ok(PublicUser::from(user))
+    }
+
+    //Retrieve a user's public profile
+    pub async fn get_profile(&self, user_id: Uuid) -> Result<UserProfile, AuthError> {
+        let user = self
+            .state
+            .repo
+            .find_user_by_id(user_id)
+            .await?
+            .ok_or(AuthError::NotFound)?;
+
+        Ok(UserProfile {
+            id: user.id,
+            username: user.username,
+            avatar_key: user.avatar_key,
+        })
     }
 
     pub async fn update_me(

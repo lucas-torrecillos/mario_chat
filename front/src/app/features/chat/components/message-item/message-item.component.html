@@ -1,15 +1,14 @@
 <article class="message">
 
-    <div class="avatar">
-        {{ authorName().charAt(0).toUpperCase() }}
-    </div>
+    <app-user-avatar
+            [avatarKey]="avatarKey()"
+            [username]="authorName()"
+    />
 
     <div class="message-body">
         <div class="message-header">
             <strong>{{ authorName() }}</strong>
-
             <time>{{ message().created_at | date:'short' }}</time>
-
             @if (canDelete()) {
                 <button
                         class="delete-button"
@@ -18,7 +17,6 @@
                 </button>
             }
         </div>
-
         <div class="message-content">
             {{ message().content }}
         </div>

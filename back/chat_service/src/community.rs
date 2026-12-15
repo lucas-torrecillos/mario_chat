@@ -29,7 +29,7 @@ pub async fn check_permissions(
         user_id,
     );
     //Send a request GET to community service
-    let response = match state.http_client.get(url).send().await {
+    let response = match state.http_client.get(url).header("x-internal-token", state.internal_service_token.as_str()).send().await {
         Ok(response) => response,
         Err(error) => {
             error!(%channel_id, %user_id, %error,"Failed to contact Community Service");

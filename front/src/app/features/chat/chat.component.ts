@@ -38,7 +38,6 @@ import {MemberListComponent} from "./components/member-list/member-list.componen
         CommunitySettingsComponent,
         ChannelSettingsComponent,
         MemberListComponent,
-
     ],
     templateUrl: './chat.component.html',
     styleUrl: './chat.component.css',
@@ -124,7 +123,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     );
 
     //Community invitations
-    readonly joinFormOpen = signal(false);
+    joinFormOpen = signal(false);
     readonly joiningCommunity = signal(false);
     readonly communityJoinError = signal('');
 
@@ -133,7 +132,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     readonly inviteError = signal('');
 
     //Community settings
-    readonly communitySettingsOpen = signal(false);
+    communitySettingsOpen = signal(false);
     readonly savingCommunity = signal(false);
     readonly communitySettingsError = signal('');
 
@@ -141,7 +140,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     readonly isOwner = computed(() => this.currentRole() === 'owner');
 
     //Channel settings
-    readonly channelSettingsOpen = signal(false);
+    channelSettingsOpen = signal(false);
     readonly savingChannel = signal(false);
     readonly channelSettingsError = signal('');
 
@@ -152,6 +151,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     //Community member presence
     readonly presences = signal<Record<string, PresenceStatus>>({});
 
+    readonly membersSidebarOpen = signal(true);
 
     ngOnInit(): void {
         //Listen for realtime events
@@ -177,13 +177,51 @@ export class ChatComponent implements OnInit, OnDestroy {
         ++this.unreadRequest;
     }
 
-    //Retrieve public communities
+    //Retrieve joined and public communities
     async loadCommunities(): Promise<void> {
         try {
-            const response = await firstValueFrom(this.communityService.getCommunities());
-            this.communities.set(response.items);
-            if (response.items.length > 0) {
-                await this.selectCommunity(response.items[0]);
+            const [myCommunities, directory] = await Promise.all([
+                firstValueFrom(this.communityService.getMyCommunities()),
+                firstValueFrom(this.communityService.getCommunities())
+            ]);
+
+            //Merge communities without duplicates
+            const communities = new Map<string, Community>();
+
+            for (const community of myCommunities) {
+                communities.set(community.id, community);
+            }
+
+            for (const community of directory.items) {
+                if (!communities.has(community.id)) {
+                    communities.set(community.id, community);
+                }
+            }
+
+            const items = [...communities.values()];
+            this.communities.set(items);
+
+            if (items.length > 0) {
+                await this.selectCommunity(items[0]);
+            } else {
+                ++this.communityRequest;
+                ++this.historyRequest;
+                ++this.unreadRequest;
+
+                this.realtimeService.watchChannel(null);
+                this.clearTypingUsers();
+                this.pendingEvents = [];
+
+                this.selectedCommunity.set(null);
+                this.selectedChannel.set(null);
+                this.channels.set([]);
+                this.messages.set([]);
+                this.members.set([]);
+                this.presences.set({});
+                this.unreadCounts.set({});
+                this.canJoin.set(false);
+                this.loading.set(false);
+                this.messageContent = '';
             }
         } catch {
             this.errorMessage.set('Unable to load communities.');
@@ -240,6 +278,16 @@ export class ChatComponent implements OnInit, OnDestroy {
 
             if (request !== this.communityRequest) return;
 
+            //Retrieve private community details
+            if (!community.is_public) {
+                const details = await firstValueFrom(
+                    this.communityService.getCommunity(community.id)
+                );
+
+                if (request !== this.communityRequest) return;
+
+                this.selectedCommunity.set(details);
+            }
             this.channels.set(channels);
             void this.refreshUnreadCounts();
             this.members.set(members);

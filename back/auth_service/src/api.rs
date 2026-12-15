@@ -1,4 +1,4 @@
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::error::AuthError;
-use crate::model::PublicUser;
+use crate::model::{PublicUser, UserProfile};
 use crate::service::{AccessTokenClaims, AuthService, AuthTokensResponse};
 use crate::state::AppState;
 
@@ -66,6 +66,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/refresh", post(refresh))
         .route("/auth/logout", post(logout))
         .route("/users/me", get(get_me).patch(update_me))
+        .route("/users/{user_id}", get(get_user_profile))
         .with_state(api_state)
 }
 
@@ -74,6 +75,17 @@ async fn health() -> Json<HealthResponse> {
         status: "ok",
         service: "auth_service",
     })
+}
+
+//Retrieve a user's public profile
+async fn get_user_profile(
+    State(state): State<ApiState>,
+    Path(user_id): Path<Uuid>,
+    headers: HeaderMap,
+) -> Result<Json<UserProfile>, AuthError> {
+    extract_user_id_from_bearer(&headers, &state.app)?;
+    let profile = state.auth.get_profile(user_id).await?;
+    Ok(Json(profile))
 }
 
 async fn register(

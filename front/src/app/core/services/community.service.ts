@@ -114,4 +114,9 @@ export class CommunityService {
             `${this.baseUrl}/communities/${communityId}/members/${userId}`
         );
     }
+
+    //Retrieve communities joined by the current user
+    getMyCommunities(): Observable<Community[]> {
+        return this.http.get<Community[]>(`${this.baseUrl}/communities/me`);
+    }
 }

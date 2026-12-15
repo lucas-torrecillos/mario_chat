@@ -89,7 +89,8 @@ hr {
 }
 
 .modal input,
-.modal textarea {
+.modal textarea,
+.modal select {
     background: #1e1f22;
     color: white;
     border: none;
