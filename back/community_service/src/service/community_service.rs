@@ -71,11 +71,24 @@ pub async fn create(
     Ok(row.into())
 }
 
-pub async fn get_by_id(pool: &PgPool, community_id: Uuid) -> Result<CommunityResponse, AppError> {
+pub async fn get_by_id(
+    pool: &PgPool,
+    community_id: Uuid,
+    requester_id: Uuid,
+) -> Result<CommunityResponse, AppError> {
     let row = community_repo::get_by_id(pool, community_id).await?;
+
+    if !row.is_public && row.owner_id != requester_id {
+        let member = community_repo::is_member(pool, community_id, requester_id).await?;
+        if !member {
+            return Err(AppError::Forbidden(
+                "You do not have access to this private community".to_string(),
+            ));
+        }
+    }
+
     Ok(row.into())
 }
-
 pub async fn list_public_directory(
     pool: &PgPool,
     query: DirectoryQuery,
@@ -144,4 +157,12 @@ pub async fn delete(pool: &PgPool, community_id: Uuid, actor_id: Uuid) -> Result
     }
 
     community_repo::soft_delete_community(pool, community_id).await
+}
+
+pub async fn list_user_communities(
+    pool: &PgPool,
+    user_id: Uuid,
+) -> Result<Vec<CommunityResponse>, AppError> {
+    let rows = community_repo::list_user_communities(pool, user_id).await?;
+    Ok(rows.into_iter().map(Into::into).collect())
 }

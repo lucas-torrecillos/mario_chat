@@ -59,6 +59,82 @@ pub async fn create_community(
     get_by_id(pool, id).await
 }
 
+pub async fn list_user_communities(
+    pool: &PgPool,
+    user_id: Uuid,
+) -> Result<Vec<CommunityRow>, AppError> {
+    let rows = sqlx::query_as::<_, CommunityRow>(
+        r#"
+        SELECT
+            c.id,
+            c.name,
+            c.description,
+            c.icon_key,
+            c.is_public,
+            c.invite_code,
+            c.owner_id,
+            COUNT(cm_all.user_id) AS member_count,
+            c.created_at,
+            c.updated_at
+        FROM communities c
+        INNER JOIN community_members cm_user
+            ON cm_user.community_id = c.id
+           AND cm_user.user_id = $1
+        LEFT JOIN community_members cm_all
+            ON cm_all.community_id = c.id
+        WHERE c.deleted_at IS NULL
+        GROUP BY c.id, cm_user.joined_at
+        ORDER BY cm_user.joined_at DESC, c.id DESC
+        "#,
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows)
+}
+
+pub async fn is_member(
+    pool: &PgPool,
+    community_id: Uuid,
+    user_id: Uuid,
+) -> Result<bool, AppError> {
+    let exists: bool = sqlx::query_scalar(
+        r#"
+        SELECT EXISTS(
+            SELECT 1
+            FROM community_members
+            WHERE community_id = $1 AND user_id = $2
+        )
+        "#,
+    )
+    .bind(community_id)
+    .bind(user_id)
+    .fetch_one(pool)
+    .await?;
+
+    Ok(exists)
+}
+
+pub async fn get_by_id_for_user(
+    pool: &PgPool,
+    community_id: Uuid,
+    user_id: Option<Uuid>,
+) -> Result<CommunityRow, AppError> {
+    let row = get_by_id(pool, community_id).await?;
+
+    if !row.is_public {
+        let Some(uid) = user_id else {
+            return Err(AppError::Forbidden("Private community access denied".to_string()));
+        };
+        if row.owner_id != uid && !is_member(pool, community_id, uid).await? {
+            return Err(AppError::Forbidden("Private community access denied".to_string()));
+        }
+    }
+
+    Ok(row)
+}
+
 pub async fn get_by_id(pool: &PgPool, community_id: Uuid) -> Result<CommunityRow, AppError> {
     sqlx::query_as::<_, CommunityRow>(
         r#"

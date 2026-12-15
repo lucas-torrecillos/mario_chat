@@ -17,6 +17,7 @@ use crate::state::AppState;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/communities", post(create_community).get(list_directory))
+        .route("/communities/me", get(list_my_communities))
         .route(
             "/communities/{id}",
             get(get_community)
@@ -48,7 +49,7 @@ async fn get_community(
     _auth: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<CommunityResponse>, AppError> {
-    let community = community_service::get_by_id(&state.pool, id).await?;
+    let community = community_service::get_by_id(&state.pool, id, _auth.user_id).await?;
     Ok(Json(community))
 }
 
@@ -69,4 +70,12 @@ async fn delete_community(
 ) -> Result<StatusCode, AppError> {
     community_service::delete(&state.pool, id, auth.user_id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_my_communities(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<Vec<CommunityResponse>>, AppError> {
+    let items = community_service::list_user_communities(&state.pool, auth.user_id).await?;
+    Ok(Json(items))
 }
