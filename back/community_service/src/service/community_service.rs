@@ -7,6 +7,7 @@ use crate::dto::{
     UpdateCommunityRequest,
 };
 use crate::error::AppError;
+use crate::model::{CommunityRole, CommunityRow};
 use crate::repository::community_repo;
 
 fn validate_name(name: &str) -> Result<String, AppError> {
@@ -47,6 +48,44 @@ fn parse_cursor(raw: &str) -> Result<(DateTime<Utc>, Uuid), AppError> {
     Ok((ts, id))
 }
 
+async fn to_response(
+    pool: &PgPool,
+    row: CommunityRow,
+    requester_id: Option<Uuid>,
+    allow_invite_code: bool,
+) -> Result<CommunityResponse, AppError> {
+    let mut response: CommunityResponse = row.clone().into();
+    response.invite_code = None;
+
+    if allow_invite_code && !row.is_public {
+        if let Some(uid) = requester_id {
+            let is_privileged = if row.owner_id == uid {
+                true
+            } else {
+                let role: Option<CommunityRole> = sqlx::query_scalar(
+                    r#"
+                    SELECT role
+                    FROM community_members
+                    WHERE community_id = $1 AND user_id = $2
+                    "#,
+                )
+                .bind(row.id)
+                .bind(uid)
+                .fetch_optional(pool)
+                .await?;
+
+                matches!(role, Some(CommunityRole::Owner) | Some(CommunityRole::Moderator))
+            };
+
+            if is_privileged {
+                response.invite_code = row.invite_code;
+            }
+        }
+    }
+
+    Ok(response)
+}
+
 pub async fn create(
     pool: &PgPool,
     owner_id: Uuid,
@@ -68,7 +107,7 @@ pub async fn create(
     )
     .await?;
 
-    Ok(row.into())
+    to_response(pool, row, Some(owner_id), true).await
 }
 
 pub async fn get_by_id(
@@ -76,19 +115,22 @@ pub async fn get_by_id(
     community_id: Uuid,
     requester_id: Uuid,
 ) -> Result<CommunityResponse, AppError> {
-    let row = community_repo::get_by_id(pool, community_id).await?;
-
-    if !row.is_public && row.owner_id != requester_id {
-        let member = community_repo::is_member(pool, community_id, requester_id).await?;
-        if !member {
-            return Err(AppError::Forbidden(
-                "You do not have access to this private community".to_string(),
-            ));
-        }
-    }
-
-    Ok(row.into())
+    let row = community_repo::get_by_id_for_user(pool, community_id, Some(requester_id)).await?;
+    to_response(pool, row, Some(requester_id), true).await
 }
+
+pub async fn list_user_communities(
+    pool: &PgPool,
+    user_id: Uuid,
+) -> Result<Vec<CommunityResponse>, AppError> {
+    let rows = community_repo::list_user_communities(pool, user_id).await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        items.push(to_response(pool, row, Some(user_id), false).await?);
+    }
+    Ok(items)
+}
+
 pub async fn list_public_directory(
     pool: &PgPool,
     query: DirectoryQuery,
@@ -109,10 +151,12 @@ pub async fn list_public_directory(
         None
     };
 
-    Ok(PaginatedCommunitiesResponse {
-        items: rows.into_iter().map(Into::into).collect(),
-        next_cursor,
-    })
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        items.push(to_response(pool, row, None, false).await?);
+    }
+
+    Ok(PaginatedCommunitiesResponse { items, next_cursor })
 }
 
 pub async fn update(
@@ -145,7 +189,7 @@ pub async fn update(
     )
     .await?;
 
-    Ok(updated.into())
+    to_response(pool, updated, Some(actor_id), true).await
 }
 
 pub async fn delete(pool: &PgPool, community_id: Uuid, actor_id: Uuid) -> Result<(), AppError> {
@@ -157,12 +201,4 @@ pub async fn delete(pool: &PgPool, community_id: Uuid, actor_id: Uuid) -> Result
     }
 
     community_repo::soft_delete_community(pool, community_id).await
-}
-
-pub async fn list_user_communities(
-    pool: &PgPool,
-    user_id: Uuid,
-) -> Result<Vec<CommunityResponse>, AppError> {
-    let rows = community_repo::list_user_communities(pool, user_id).await?;
-    Ok(rows.into_iter().map(Into::into).collect())
 }

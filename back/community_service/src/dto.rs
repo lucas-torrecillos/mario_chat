@@ -39,6 +39,7 @@ pub struct CommunityResponse {
     pub description: String,
     pub icon_key: String,
     pub is_public: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub invite_code: Option<String>,
     pub owner_id: Uuid,
     pub member_count: i64,
