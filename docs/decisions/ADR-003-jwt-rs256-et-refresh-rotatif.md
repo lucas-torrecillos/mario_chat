@@ -1,46 +1,46 @@
-# ADR-003 — JWT RS256 et refresh tokens opaques rotatifs
+# ADR-003 — RS256 JWTs and rotating opaque refresh tokens
 
-- **Statut** : Accepté (rétro-documenté depuis `main`)
-- **Date** : 2026-12-15
+- **Status**: Accepted (retrospectively documented from `main`)
+- **Date**: 2026-12-15
 
-## Contexte
+## Context
 
-Les trois services doivent authentifier les requêtes sans appel synchrone à `auth_service`. Le frontend est une SPA ; les sessions doivent pouvoir expirer, être révoquées à la déconnexion et être rafraîchies sans redemander le mot de passe à chaque requête.
+All three services must authenticate requests without synchronously calling `auth_service`. The frontend is a SPA; sessions must expire, be revocable at logout and be renewable without requiring the password for every request.
 
-## Décision
+## Decision
 
-- **Mots de passe** : hachage `Argon2::default()` (Argon2id, sel aléatoire, format PHC), vérification via `argon2`.
-- **Access token** : JWT signé **RS256** par `auth_service` avec `JWT_PRIVATE_KEY_PEM`, vérifié par `shared_auth::JwtValidator` avec `JWT_PUBLIC_KEY_PEM` dans les trois services.
-  - Claims : `sub` (UUID), `username`, `iss`, `aud`, `iat`, `exp`.
-  - Durée : `ACCESS_TOKEN_TTL_SECS` (défaut 900 s).
-  - Validation : algorithme RS256, signature, `exp`, `iss`, `aud` et présence de `sub`/`exp`/`iss`/`aud`.
-- **Refresh token** : chaîne opaque aléatoire de 32 octets encodée en hexadécimal, stockée en base uniquement sous forme de **SHA-256 hexadécimal** dans `refresh_tokens.token_hash`, avec `user_id`, `expires_at`, `revoked_at`, `created_at`.
-  - Durée : `REFRESH_TOKEN_TTL_DAYS` (défaut 7 jours).
-  - **Rotation** : `POST /auth/refresh` vérifie un jeton non révoqué et non expiré, marque l'ancien `revoked_at = NOW()`, puis insère et retourne une nouvelle paire.
-  - **Transport** : le refresh token est renvoyé dans le corps JSON avec l'access token ; le frontend les stocke tous deux dans `localStorage` (`mario_access_token`, `mario_refresh_token`). Aucun cookie n'est utilisé sur `main`.
-- **Déconnexion** : `POST /auth/logout` révoque le refresh token fourni (corps JSON requis, par exemple `{}` ou `{"refresh_token":"..."}`).
-- **Rate limiting login** : compteur Redis `auth:login_attempts:{email}`, seuil `LOGIN_MAX_ATTEMPTS` (défaut 5), fenêtre `LOGIN_WINDOW_SECS` (défaut 300 s), fail-open en cas d'erreur Redis.
+- **Passwords**: hash using `Argon2::default()` (Argon2id, random salt, PHC format) and verify through `argon2`.
+- **Access token**: JWT signed with **RS256** by `auth_service` using `JWT_PRIVATE_KEY_PEM`, verified in all three services by `shared_auth::JwtValidator` with `JWT_PUBLIC_KEY_PEM`.
+  - Claims: `sub` (UUID), `username`, `iss`, `aud`, `iat`, `exp`.
+  - Lifetime: `ACCESS_TOKEN_TTL_SECS` (default 900 s).
+  - Validation: RS256 algorithm, signature, `exp`, `iss`, `aud`, and required `sub`/`exp`/`iss`/`aud` claims.
+- **Refresh token**: random opaque 32-byte value encoded in hexadecimal, stored only as a **hexadecimal SHA-256 hash** in `refresh_tokens.token_hash`, alongside `user_id`, `expires_at`, `revoked_at`, `created_at`.
+  - Lifetime: `REFRESH_TOKEN_TTL_DAYS` (default seven days).
+  - **Rotation**: `POST /auth/refresh` verifies a non-revoked, non-expired token, sets the old token's `revoked_at = NOW()`, then inserts and returns a new pair.
+  - **Transport**: the refresh token is returned in the JSON body with the access token; the frontend stores both in `localStorage` (`mario_access_token`, `mario_refresh_token`). No cookie is used on `main`.
+- **Logout**: `POST /auth/logout` revokes the supplied refresh token (JSON body required, e.g. `{}` or `{"refresh_token":"..."}`).
+- **Login rate limiting**: Redis counter `auth:login_attempts:{email}`, threshold `LOGIN_MAX_ATTEMPTS` (default 5), window `LOGIN_WINDOW_SECS` (default 300 s), fail-open on Redis errors.
 
-## Alternatives envisagées
+## Alternatives Considered
 
-- **Sessions opaques en Redis** : révocation immédiate et simple, mais chaque requête exige un appel ou un chargement Redis côté services et ne démontre pas la validation stateless RS256.
-- **JWT symétriques HS256** : plus simples, mais imposent de partager le secret de signature avec tous les services.
-- **Access tokens opaques** : même inconvénient de stockage centralisé.
-- **Refresh token en cookie `HttpOnly`** : plus résistant au XSS, mais nécessite une configuration CORS/credentials plus fine ; le README `auth_service` l'affirme à tort, le code de `main` ne l'implémente pas.
+- **Opaque Redis sessions**: simple, immediate revocation, but each request requires a Redis lookup or load by services and does not demonstrate stateless RS256 validation.
+- **Symmetric HS256 JWTs**: simpler but require sharing the signing secret with every service.
+- **Opaque access tokens**: same centralized storage drawback.
+- **Refresh token in an `HttpOnly` cookie**: more resistant to XSS, but needs finer CORS/credentials configuration; the `auth_service` README incorrectly claims this, while `main` does not implement it.
 
-## Conséquences
+## Consequences
 
-### Positives
+### Positive
 
-- Les services vérifient l'access token localement, sans dépendre de `auth_service` pour chaque requête.
-- Les refresh tokens sont inutilisables en cas de fuite de la base (hash SHA-256 seulement).
-- Rotation systématique à chaque rafraîchissement.
+- Services verify access tokens locally, without depending on `auth_service` for every request.
+- A leaked database does not directly reveal usable refresh tokens (only SHA-256 hashes).
+- Rotation occurs at every refresh.
 
-### Négatives / risques
+### Negative / Risks
 
-- **Stockage `localStorage`** : accessible au JavaScript de la page, donc vulnérable en cas de XSS.
-- **Rotation non atomique** : `find_valid_refresh_token` puis `revoke_refresh_token_by_id` ne sont pas dans une transaction verrouillée ; deux refresh concurrents peuvent réussir tous les deux. De plus, aucun mécanisme de détection de réutilisation/révocation de famille n'existe.
-- **Révocation incomplète** : un access token reste valide jusqu'à son `exp` après déconnexion ou suppression d'un compte.
-- **Code mort ES256** : `auth_service` tente un repli `from_ec_pem`/`ES256` incohérent avec l'en-tête `RS256` imposé ; à nettoyer.
-- **Logout exige un corps JSON** : un appel sans corps échoue au niveau de l'extracteur Axum.
-- **Rate limiting limité** : uniquement sur login, par email, sans limite sur register/refresh et fail-open si Redis est indisponible.
+- **`localStorage`**: accessible to page JavaScript and thus vulnerable to XSS.
+- **Non-atomic rotation**: `find_valid_refresh_token` and `revoke_refresh_token_by_id` are not in a locked transaction; two concurrent refreshes can both succeed. No reuse detection or token-family revocation exists.
+- **Incomplete revocation**: an access token remains valid until `exp` after logout or account deletion.
+- **Dead ES256 code**: `auth_service` attempts an inconsistent `from_ec_pem`/`ES256` fallback despite the mandatory `RS256` header; remove it.
+- **Logout requires JSON**: a bodyless request fails in the Axum extractor.
+- **Limited rate limiting**: login only, per email, no register/refresh limit and fail-open if Redis is unavailable.

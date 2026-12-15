@@ -1,19 +1,19 @@
-# Architecture — vue d'ensemble
+# Architecture — Overview
 
-## 1. Contexte et objectif
+## 1. Context and Objective
 
-Mario Chat est une messagerie temps réel organisée autour de **communautés**, **salons** et **messages**. Le dépôt est un monorepo :
+Mario Chat is a real-time messaging application organized around **communities**, **channels** and **messages**. The repository is a monorepo:
 
-- `back/` : workspace Cargo (édition Rust 2024) avec trois services et trois crates partagées ;
-- `front/` : application Angular 22 ;
-- `infrastructure/` : configuration PostgreSQL (script d'init) et Traefik (statique + dynamique) ;
-- `compose.yaml` : orchestration Docker Compose de la pile complète.
+- `back/`: Cargo workspace (Rust 2024 edition), three services and three shared crates;
+- `front/`: Angular 22 application;
+- `infrastructure/`: PostgreSQL initialization and static/dynamic Traefik configuration;
+- `compose.yaml`: Docker Compose orchestration of the complete stack.
 
-## 2. Diagramme de conteneurs
+## 2. Container Diagram
 
 ```mermaid
 flowchart LR
-    User["Navigateur (Angular 22)"] -->|"HTTP :8080 /api/*"| Traefik["Traefik v3.2 (:8080)"]
+    User["Browser (Angular 22)"] -->|"HTTP :8080 /api/*"| Traefik["Traefik v3.2 (:8080)"]
     User -->|"WebSocket /ws"| Traefik
 
     Traefik -->|"/api/auth, /api/users"| Auth["auth_service :8081"]
@@ -29,66 +29,66 @@ flowchart LR
     Auth --> Redis[(Redis 7)]
     Community --> Redis
     Chat -.->|"gRPC x-internal-token"| Community
-    Chat -->|"HTTP interne x-internal-token\nGET /internal/channels/.../permissions"| Community
+    Chat -->|"Internal HTTP x-internal-token\nGET /internal/channels/.../permissions"| Community
     Community -->|"Redis Pub/Sub channel:{uuid}"| Redis
     Chat -->|"gRPC RealtimeService :50051"| Community
-    Front -.->|"dépend du routage Traefik"| Traefik
+    Front -.->|"depends on Traefik routing"| Traefik
 ```
 
 ### Ports
 
-| Composant | Port conteneur | Exposition hôte (`compose.yaml` de `main`) |
+| Component | Container port | Host exposure (`main` Compose) |
 |---|---|---|
-| Traefik (HTTP) | 80 | `8080` |
-| Traefik (dashboard API) | 8080 | `8090` (dashboard activé avec `api.insecure: true`) |
+| Traefik HTTP | 80 | `8080` |
+| Traefik API/dashboard | 8080 | `8090` (`api.insecure: true`) |
 | `auth_service` | 8081 | `8081` |
 | `community_service` HTTP | 8082 | `8082` |
-| `community_service` gRPC | 50051 | non publié |
+| `community_service` gRPC | 50051 | Not published |
 | `chat_service` | 8083 | `127.0.0.1:8083` |
-| `frontend` (nginx) | 80 | non publié (passe par Traefik) |
-| PostgreSQL | 5432 | `5432` (toutes interfaces hôte) |
-| Redis | 6379 | `6379` (toutes interfaces hôte) |
+| `frontend` (nginx) | 80 | Not published; via Traefik |
+| PostgreSQL | 5432 | `5432` (all host interfaces) |
+| Redis | 6379 | `6379` (all host interfaces) |
 
-## 3. Rôles des composants
+## 3. Component Responsibilities
 
 ### `auth_service`
-- Inscription, connexion, rafraîchissement et déconnexion.
-- Émission de JWT RS256 (`access_token`) et de refresh tokens opaques stockés hachés.
-- Profils `/users/me` et `/users/{id}`.
-- Rate limiting des échecs de connexion via Redis.
+- Registration, login, refresh and logout.
+- RS256 JWT issuance (`access_token`) and opaque hashed refresh tokens.
+- Profiles `/users/me` and `/users/{id}`.
+- Redis rate limiting of failed login attempts.
 
 ### `community_service`
-- CRUD des communautés (suppression logique), annuaire public paginé, liste des communautés de l'utilisateur.
-- Gestion des salons (types `discussion`/`announcement`, visibilités `standard`/`moderator_only`).
-- Adhésion publique, adhésion par code d'invitation, rôles `owner`/`moderator`/`member`, exclusion.
-- Endpoints internes de permissions appelés par `chat_service`.
-- Serveur WebSocket `/ws` (protocole JSON `op`/`d`) + présence Redis.
-- Serveur gRPC `realtime.v1.RealtimeService` (publication d'événements, présence, déconnexion).
+- Community CRUD (soft deletion), paginated public directory and user community list.
+- Channel management (`discussion`/`announcement`, `standard`/`moderator_only`).
+- Public join, invitation-code join, `owner`/`moderator`/`member` roles and kicking.
+- Internal permission endpoints for `chat_service`.
+- WebSocket `/ws` (JSON `op`/`d`) and Redis presence.
+- gRPC `realtime.v1.RealtimeService` (event publication, presence, disconnect).
 
 ### `chat_service`
-- Historique paginé et création/suppression logique de messages.
-- Vérification systématique des droits auprès de `community_service` (via HTTP interne).
-- États de lecture monotones et compteurs de non-lus.
-- Publication best-effort des événements `MessageCreate` / `MessageDelete` via gRPC vers `community_service`.
+- Paginated history, message creation and soft deletion.
+- Permission verification for every operation via internal HTTP to community.
+- Monotonic read states and unread counts.
+- Best-effort `MessageCreate` / `MessageDelete` publication via gRPC to community.
 
 ### `front` (Angular)
-- Authentification (login/register), profil, espace de chat.
-- Intercepteur HTTP qui ajoute le Bearer et tente un refresh unique sur 401.
-- Client WebSocket avec handshake HELLO → IDENTIFY → READY, abonnements par salon, heartbeat.
-- UI complète sur `main` : communautés, invitations, salons, messages, indicateur de saisie, non-lus, membres, rôles, présences, paramètres communauté/salon.
+- Login/register, profile and chat workspace.
+- HTTP interceptor adds Bearer token and attempts a single refresh on 401.
+- WebSocket HELLO → IDENTIFY → READY handshake, channel subscriptions and heartbeat.
+- UI on `main`: communities, invites, channels, messages, typing, unread counts, members, roles, presence, community/channel settings.
 
 ### Infrastructure
-- **Traefik** route selon le préfixe et applique `stripPrefix(/api)` aux routers API (pas au WebSocket).
-- **PostgreSQL** : une instance, trois rôles/bases créés par `infrastructure/postgres/init/01-create-databases.sh` (extension `pgcrypto`, révocation de `public`).
-- **Redis** : persistance AOF, présence, rate limiting, Pub/Sub.
+- **Traefik** routes by prefix and strips `/api` for API routers (not WebSocket).
+- **PostgreSQL**: one instance; three roles/databases initialized by `infrastructure/postgres/init/01-create-databases.sh` (`pgcrypto`, revoke `public`).
+- **Redis**: AOF persistence, presence, rate limiting, Pub/Sub.
 
-## 4. Flux principaux
+## 4. Main Flows
 
-### 4.1 Inscription / connexion / rafraîchissement
+### 4.1 Registration / Login / Refresh
 
 ```mermaid
 sequenceDiagram
-    participant B as Navigateur
+    participant B as Browser
     participant T as Traefik
     participant A as auth_service
     participant DB as identity_db
@@ -98,22 +98,22 @@ sequenceDiagram
     T->>A: POST /auth/login (strip /api)
     A->>R: GET auth:login_attempts:{email}
     A->>DB: SELECT users WHERE email
-    A->>A: Vérifie Argon2id
+    A->>A: Verify Argon2id
     A->>DB: INSERT refresh_tokens (hash SHA-256)
     A-->>B: 200 {access_token, refresh_token, token_type, expires_in, user}
     B->>T: POST /api/auth/refresh {refresh_token}
     T->>A: POST /auth/refresh
-    A->>DB: SELECT refresh token valide
+    A->>DB: SELECT valid refresh token
     A->>DB: UPDATE revoked_at
-    A->>DB: INSERT nouveau refresh token
-    A-->>B: 200 nouveaux jetons
+    A->>DB: INSERT new refresh token
+    A-->>B: 200 new tokens
 ```
 
-### 4.2 Envoi d'un message et diffusion temps réel
+### 4.2 Sending a Message and Real-time Distribution
 
 ```mermaid
 sequenceDiagram
-    participant B as Navigateur (Angular)
+    participant B as Browser (Angular)
     participant T as Traefik
     participant C as chat_service
     participant K as community_service HTTP
@@ -131,14 +131,14 @@ sequenceDiagram
     M-->>C: delivered=true
     C-->>B: 201 Message
     R-->>M: message channel:{id}
-    M->>W: DISPATCH aux sessions locales abonnées au salon
+    M->>W: DISPATCH to local subscribed sessions
 ```
 
-### 4.3 Abonnement WebSocket
+### 4.3 WebSocket Subscription
 
 ```mermaid
 sequenceDiagram
-    participant B as Navigateur
+    participant B as Browser
     participant W as community_service /ws
     participant DB as community_db
     participant R as Redis
@@ -150,47 +150,47 @@ sequenceDiagram
     W->>R: SET presence:{user} EX 45
     W-->>B: READY {user_id}
     B->>W: SUBSCRIBE {channel_id}
-    W->>DB: Vérifie salon + communauté + rôle
-    alt autorisé
-        W->>W: Ajoute session aux abonnés locaux
-    else refusé
-        W-->>B: ERROR "Accès refusé à ce salon"
+    W->>DB: Check channel + community + role
+    alt Allowed
+        W->>W: Add session to local subscribers
+    else Denied
+        W-->>B: ERROR "Access denied to this channel"
     end
 ```
 
-## 5. Routage Traefik
+## 5. Traefik Routing
 
-Configuration dynamique : `infrastructure/traefik/dynamic/routes.yaml` (lue par le provider fichier). Tous les routers sont sur l'entrypoint `web` (:80 conteneur, publié sur `8080`).
+Dynamic configuration: `infrastructure/traefik/dynamic/routes.yaml` (file provider). All routers use the `web` entrypoint (container :80, host `8080`).
 
-| Router | Règle | Priorité | Middleware | Service |
+| Router | Rule | Priority | Middleware | Service |
 |---|---|---|---|---|
 | `auth-api` | `PathPrefix(/api/auth) \|\| PathPrefix(/api/users/)` | 100 | `strip-api-prefix` | `auth_service:8081` |
 | `chat-messages-api` | `PathRegexp(^/api/channels/[^/]+/(messages\|read-state\|unread-count)(/\|$))` | 200 | `strip-api-prefix` | `chat_service:8083` |
 | `community-api` | `PathPrefix(/api/communities) \|\| PathPrefix(/api/channels) \|\| PathPrefix(/api/invites)` | 100 | `strip-api-prefix` | `community_service:8082` |
-| `community-ws` | `PathPrefix(/ws)` | 150 | *aucun* (le chemin `/ws` est attendu tel quel) | `community_service:8082` |
-| `frontend` | `PathPrefix(/)` | 1 | *aucun* | `frontend:80` |
+| `community-ws` | `PathPrefix(/ws)` | 150 | None (`/ws` unchanged) | `community_service:8082` |
+| `frontend` | `PathPrefix(/)` | 1 | None | `frontend:80` |
 
-Conséquences :
-- Le préfixe `/api` est retiré avant transmission aux services.
-- `DELETE /api/channels/{id}/messages/{mid}` et les routes `read-state`/`unread-count` sont routés vers `chat_service` grâce à la priorité 200.
-- `GET /api/channels/{id}` ou `PATCH /api/channels/{id}` sont routés vers `community_service`.
-- Le router `auth-api` exige `/api/users/` avec slash final ; `/api/users/me` et `/api/users/{uuid}` correspondent.
-- Le dashboard Traefik n'est pas routé par `routes.yaml` dans `main` : il est exposé directement par `api.insecure: true` sur le port conteneur 8080, publié sur `8090`.
+Consequences:
+- `/api` is removed before forwarding.
+- DELETE message, read-state and unread-count routes reach chat because of priority 200.
+- GET/PATCH `/api/channels/{id}` reaches community.
+- `auth-api` requires the slash after `/api/users/`; `/api/users/me` and `/api/users/{uuid}` match.
+- Dashboard is not routed by `routes.yaml` on `main`: `api.insecure: true` exposes container 8080 on host 8090.
 
-## 6. Déploiement local (Compose)
+## 6. Local Deployment (Compose)
 
-Voir le détail dans [`../specifications/infrastructure.md`](../specifications/infrastructure.md) et [`../ops/exploitation-locale.md`](../ops/exploitation-locale.md). Points structurants :
+See [infrastructure](../specifications/infrastructure.md) and [local operations](../ops/exploitation-locale.md).
 
-- `docker compose up --build` démarre 7 services sur le réseau bridge `mario_net`.
-- `community_service` et `chat_service` exigent une variable `INTERNAL_SERVICE_TOKEN` non vide (`${INTERNAL_SERVICE_TOKEN:?...}`) ; `auth_service` exige les clés PEM JWT via l'environnement.
-- `chat_service` attend `community_service` en état `healthy` (`/ready`), qui attend PostgreSQL et Redis en santé.
-- `auth_service` n'a pas de healthcheck Compose sur `main` et n'a pas de `/ready`.
-- Le frontend est un build multi-étapes Node 22 → nginx ; `nginx.conf` sert la SPA avec repli `/index.html`, sans proxy API (tout passe par Traefik).
+- `docker compose up --build` starts seven services on the `mario_net` bridge network.
+- Community/chat require nonempty `INTERNAL_SERVICE_TOKEN` (`${INTERNAL_SERVICE_TOKEN:?...}`); auth requires JWT PEM keys through environment variables.
+- Chat waits for healthy community (`/ready`), which waits for healthy PostgreSQL and Redis.
+- Auth has no Compose healthcheck or `/ready` on `main`.
+- Multistage frontend build: Node 22 → nginx. `nginx.conf` serves SPA with `/index.html` fallback and no API proxy; Traefik handles routing.
 
-## 7. Limites d'architecture visibles sur `main`
+## 7. Architectural Limitations on `main`
 
-- **Pas de bus d'événements inter-instances pour la présence** : la présence est dans Redis, mais les mises à jour ne sont pas diffusées en WebSocket ; le front la poll toutes les 10 s.
-- **État de connexion WebSocket en mémoire par instance** (`ConnectionHub` DashMap) : un `DisconnectUser` ou un `Target::UserId` gRPC n'atteint que les sessions de l'instance qui reçoit l'appel ; le Pub/Sub Redis ne synchronise que les événements de salon.
-- **Couplage HTTP synchrone** entre `chat_service` et `community_service` pour chaque opération de message (latence et disponibilité liées).
-- **Aucune clé étrangère inter-bases** : l'intégrité référentielle communautés/salons/utilisateurs/messages est applicative.
-- **Observabilité hétérogène** : `community_service` utilise `OTLP_ENDPOINT`, `chat_service` utilise `OTEL_EXPORTER_OTLP_ENDPOINT`, `auth_service` n'initialise pas OpenTelemetry ; aucune propagation de trace effective (`trace_parent` vide).
+- Presence stored in Redis but not broadcast over WS; frontend polls every 10 s.
+- WebSocket `ConnectionHub` is in-memory per instance: gRPC `DisconnectUser` and `Target::UserId` reach local sessions only; Redis Pub/Sub synchronizes channel events only.
+- Synchronous chat→community HTTP for every message operation couples latency and availability.
+- No cross-database FKs: referential integrity of communities/channels/users/messages is application-managed.
+- Heterogeneous observability: community `OTLP_ENDPOINT`, chat `OTEL_EXPORTER_OTLP_ENDPOINT`, auth no OpenTelemetry; no effective trace propagation (`trace_parent` empty).

@@ -1,42 +1,42 @@
-# ADR-002 — Isolation PostgreSQL par service sur une instance unique
+# ADR-002 — Per-service PostgreSQL isolation on a single instance
 
-- **Statut** : Accepté (rétro-documenté depuis `main`)
-- **Date** : 2026-12-15
+- **Status**: Accepted (retrospectively documented from `main`)
+- **Date**: 2026-12-15
 
-## Contexte
+## Context
 
-Trois services ont des données de nature différente : identité/sessions (`auth_service`), communautés/salons/adhésions (`community_service`), messages/états de lecture (`chat_service`). Le projet devait rester simple à lancer localement tout en appliquant le principe « chaque service possède ses données ».
+The three services own different kinds of data: identity/sessions (`auth_service`), communities/channels/memberships (`community_service`), and messages/read states (`chat_service`). Local startup must remain simple while following the principle that each service owns its data.
 
-## Décision
+## Decision
 
-- Démarrer **une seule instance PostgreSQL 16** dans Compose, avec trois bases et trois rôles logiques :
-  - `identity_db` / `auth_service` ;
-  - `community_db` / `community_service` ;
+- Start **one PostgreSQL 16 instance** in Compose, with three logical databases and roles:
+  - `identity_db` / `auth_service`;
+  - `community_db` / `community_service`;
   - `messaging_db` / `chat_service`.
-- Créer rôles et bases via `infrastructure/postgres/init/01-create-databases.sh`, exécuté au premier démarrage du volume. Le script accorde `pgcrypto` et révoque `public` sur chaque base.
-- Laisser chaque service exécuter ses propres migrations SQLx au démarrage (`sqlx::migrate!`).
-- **Interdire les clés étrangères inter-bases** : `messages.author_id`, `community_members.user_id`, `communities.owner_id`, `messages.channel_id`, etc. sont des UUID sans FK. L'intégrité est assurée par les services (JWT pour l'identité, appels internes `chat_service → community_service` pour l'appartenance et les permissions).
-- Ne pas partager de schéma ni de client SQL entre services : chaque binaire reçoit uniquement l'URL de sa base via `DATABASE_URL`.
+- Create roles and databases through `infrastructure/postgres/init/01-create-databases.sh`, executed on first volume initialization. The script enables `pgcrypto` and revokes `public` access to each database.
+- Let each service run its own SQLx migrations at startup (`sqlx::migrate!`).
+- **Disallow cross-database foreign keys**: `messages.author_id`, `community_members.user_id`, `communities.owner_id`, `messages.channel_id`, etc. are UUIDs without FKs. Services ensure integrity (JWT for identity, internal `chat_service → community_service` calls for membership and permissions).
+- Do not share a schema or SQL client across services; each binary receives only its own database URL through `DATABASE_URL`.
 
-## Alternatives envisagées
+## Alternatives Considered
 
-- **Une instance PostgreSQL par service** : isolation physique maximale, mais lourde localement (trois conteneurs, trois volumes) et inutile pour un projet mono-machine.
-- **Base unique et schéma unique** : plus simple pour les jointures et l'intégrité référentielle, mais crée un couplage fort et contredit l'autonomie des services.
-- **Clés étrangères inter-bases via FDW** : complexité opérationnelle disproportionnée et dépendance réseau synchrone entre services.
-- **Bases NoSQL** : adaptées au chat mais moins pertinentes pour les relations rôles/adhésions et déjà écartées par l'équipe.
+- **One PostgreSQL instance per service**: maximum physical isolation, but heavier local setup (three containers and volumes), unnecessary for a single-machine project.
+- **Single database and schema**: simpler joins and referential integrity, but strong coupling and loss of service autonomy.
+- **Cross-database foreign keys through FDW**: disproportionate operational complexity and synchronous network dependencies between services.
+- **NoSQL databases**: suitable for chat but less appropriate for membership/role relations, and already rejected by the team.
 
-## Conséquences
+## Consequences
 
-### Positives
+### Positive
 
-- Frontières de propriété claires : un service ne lit jamais les tables d'un autre.
-- Lancement local en un seul conteneur PostgreSQL ; script d'init unique.
-- Les migrations restent locales à chaque service et versionnées avec lui.
+- Clear ownership boundaries: services never read one another's tables.
+- One PostgreSQL container and initialization script for local startup.
+- Migrations are local to and versioned with each service.
 
-### Négatives / risques
+### Negative / Risks
 
-- **Pas d'intégrité référentielle** : un utilisateur supprimé côté auth laisse des `owner_id`/`author_id` orphelins ; un salon supprimé logiquement peut encore avoir des messages en base.
-- **Couplage applicatif** : `chat_service` appelle `community_service` à chaque requête pour vérifier les droits, ce qui ajoute une dépendance de disponibilité.
-- **Script d'init fragile** : les noms de rôles, bases et mots de passe sont interpolés directement dans du SQL shell ; les changements de mot de passe dans `.env` après création du volume ne sont pas propagés.
-- Sur `main`, les ports PostgreSQL (`5432`) et Redis (`6379`) sont publiés sur toutes les interfaces de l'hôte, alors que `objectif` les restreint à `127.0.0.1`.
-- Aucune contrainte de cohérence (UUID invalide, utilisateur inexistant) n'est testée par des tests d'intégration sur `main`.
+- **No cross-service referential integrity**: deleting an auth user leaves orphaned `owner_id`/`author_id` values; a logically deleted channel may still have stored messages.
+- **Application coupling**: `chat_service` calls `community_service` on every request to verify permissions, adding an availability dependency.
+- **Fragile initialization script**: role names, database names and passwords are interpolated directly into shell SQL; `.env` password changes after volume creation are not propagated.
+- On `main`, PostgreSQL (`5432`) and Redis (`6379`) are published on all host interfaces; `objectif` restricts them to `127.0.0.1`.
+- No integration tests on `main` verify consistency constraints (invalid UUIDs, nonexistent users).

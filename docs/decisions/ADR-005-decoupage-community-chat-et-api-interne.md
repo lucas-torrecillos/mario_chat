@@ -1,49 +1,49 @@
-# ADR-005 — Découpage community/chat et API interne de permissions
+# ADR-005 — Community/chat separation and internal permissions API
 
-- **Statut** : Accepté (rétro-documenté depuis `main`)
-- **Date** : 2026-12-15
+- **Status**: Accepted (retrospectively documented from `main`)
+- **Date**: 2026-12-15
 
-## Contexte
+## Context
 
-Les communautés, salons, rôles et adhésions sont des données de `community_service` ; les messages, l'historique et les états de lecture sont des données de `chat_service`. Pour savoir si un utilisateur peut lire, publier ou modérer un message, `chat_service` a besoin des rôles et de la visibilité du salon, sans posséder ces tables.
+Communities, channels, roles and memberships belong to `community_service`; messages, history and read states belong to `chat_service`. To decide whether a user can read, post or moderate a message, `chat_service` needs roles and channel visibility without owning those tables.
 
-## Décision
+## Decision
 
-- Séparer strictement les responsabilités :
-  - `community_service` possède `communities`, `community_members`, `channels` et décide des permissions ;
-  - `chat_service` possède `messages`, `read_states`, l'historique paginé et les compteurs de non-lus.
-- Exposer dans `community_service` des **endpoints internes** protégés par `x-internal-token` :
-  - `GET /internal/channels/{channel_id}/permissions/{user_id}` : retourne `{community_id, channel_id, user_id, is_member, role, can_read, can_post, can_moderate_messages}` ;
-  - `GET /internal/communities/{community_id}/members/{user_id}` : retourne `{is_member, role}` (présent sur `main`, non appelé par `chat_service`).
-- Calculer les permissions ainsi :
-  - `is_member` = adhésion existante, salon et communauté non supprimés ;
-  - `is_staff` = rôle `owner` ou `moderator` ;
-  - `can_read = is_member && (visibilité == standard || is_staff)` ;
-  - `can_post = can_read && (type == discussion || is_staff)` ;
+- Strictly separate responsibilities:
+  - `community_service` owns `communities`, `community_members`, `channels` and decides permissions;
+  - `chat_service` owns `messages`, `read_states`, paginated history and unread counters.
+- Expose **internal endpoints** in `community_service` protected by `x-internal-token`:
+  - `GET /internal/channels/{channel_id}/permissions/{user_id}`: returns `{community_id, channel_id, user_id, is_member, role, can_read, can_post, can_moderate_messages}`;
+  - `GET /internal/communities/{community_id}/members/{user_id}`: returns `{is_member, role}` (present on `main`, not called by `chat_service`).
+- Compute permissions as follows:
+  - `is_member` = existing membership, non-deleted channel and community;
+  - `is_staff` = role `owner` or `moderator`;
+  - `can_read = is_member && (visibility == standard || is_staff)`;
+  - `can_post = can_read && (type == discussion || is_staff)`;
   - `can_moderate_messages = is_staff`.
-- `chat_service` appelle l'endpoint de permissions **avant chaque opération** (création, historique, suppression, read-state, non-lus) avec un client `reqwest` (timeouts 2 s connexion / 5 s requête) et l'en-tête `x-internal-token = INTERNAL_SERVICE_TOKEN`. Il vérifie en plus que `channel_id` et `user_id` de la réponse correspondent à la demande.
-- Convertir les échecs : 404 communauté → `404 Channel not found` ; 401/403 (sur `objectif`) ou autre statut → `502` ; connexion impossible → `503 Community Service unavailable`.
-- Protéger les routes internes HTTP par un middleware qui lit `INTERNAL_SERVICE_TOKEN` **à chaque requête** et compare à temps constant ; protéger gRPC par un intercepteur qui charge le jeton **au démarrage**.
+- `chat_service` calls the permissions endpoint **before every operation** (creation, history, deletion, read state, unread count) with a `reqwest` client (2 s connection / 5 s request timeouts) and header `x-internal-token = INTERNAL_SERVICE_TOKEN`. It additionally checks the response `channel_id` and `user_id` against the request.
+- Map failures: community 404 → `404 Channel not found`; 401/403 (on `objectif`) or other status → `502`; unavailable connection → `503 Community Service unavailable`.
+- Protect internal HTTP routes with middleware that reads `INTERNAL_SERVICE_TOKEN` **on every request** and compares in constant time; protect gRPC with an interceptor loading the token **at startup**.
 
-## Alternatives envisagées
+## Alternatives Considered
 
-- **Inclure les rôles dans le JWT** : économise un appel, mais le token devient long, les changements de rôle ne sont pas pris en compte avant expiration et le JWT divulguerait l'appartenance à toutes les communautés.
-- **Dupliquer les rôles dans `messaging_db`** : supprime l'appel synchrone, mais impose une synchronisation complexe (événements/outbox) et deux sources de vérité.
-- **Base partagée avec jointures** : contredit ADR-002 et le découpage de propriété.
-- **API publique `/communities/...` appelée par le chat** : mélange trafic utilisateur et service-à-service, et exige de propager l'identité utilisateur.
+- **Include roles in JWT**: saves a call but increases token size, delays role changes until expiry and reveals membership in every community.
+- **Duplicate roles in `messaging_db`**: removes synchronous calls but requires complex synchronization (events/outbox) and two sources of truth.
+- **Shared database with joins**: contradicts ADR-002 and ownership separation.
+- **Chat calls public `/communities/...` API**: mixes user and service traffic and requires propagating the user's identity.
 
-## Conséquences
+## Consequences
 
-### Positives
+### Positive
 
-- Une seule source de vérité pour les rôles et permissions ; `chat_service` ne stocke aucun rôle.
-- Les Routes `/internal/*` ne sont pas exposées par Traefik (mais restent joignables depuis le réseau Docker et, sur `main`, via le port publié de `community_service`).
-- Les réponses de permissions sont vérifiées contre la demande, ce qui limite les erreurs de routage.
+- One source of truth for roles and permissions; `chat_service` stores no roles.
+- `/internal/*` routes are not exposed through Traefik (but remain reachable from the Docker network and, on `main`, through the published `community_service` port).
+- Permission responses are checked against the request, reducing routing errors.
 
-### Négatives / risques
+### Negative / Risks
 
-- **Couplage synchrone** : chaque requête de message dépend de la disponibilité de `community_service` ; une panne renvoie `503`/`502` côté chat.
-- **Latence** : un aller-retour HTTP supplémentaire par opération, sans cache.
-- **Jetons dupliqués** : `INTERNAL_SERVICE_TOKEN` est lu à chaque requête HTTP mais figé au démarrage pour gRPC ; une rotation à chaud du secret désynchronise HTTP et gRPC.
-- **Surface d'attaque** : `auth_service:8081` et `community_service:8082` sont publiés sur l'hôte sur `main` ; le jeton interne doit être robuste et `.env.example` le laisse vide.
-- Les routes `/internal/*` renvoient le format `ProblemDetails` de `community_service` ; `chat_service` ne lit que le statut et le corps JSON des permissions.
+- **Synchronous coupling**: every messaging request depends on `community_service` availability; failures return `503`/`502` in chat.
+- **Latency**: one additional HTTP round trip per operation, no cache.
+- **Token duplication**: `INTERNAL_SERVICE_TOKEN` is read on every HTTP request but fixed at gRPC startup; hot rotation desynchronizes HTTP and gRPC.
+- **Attack surface**: `auth_service:8081` and `community_service:8082` are published on the host on `main`; the internal token must be strong, yet `.env.example` leaves it empty.
+- `/internal/*` routes return `community_service`'s `ProblemDetails` format; `chat_service` reads only the status and permissions JSON body.

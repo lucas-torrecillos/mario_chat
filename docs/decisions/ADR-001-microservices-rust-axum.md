@@ -1,39 +1,39 @@
-# ADR-001 — Microservices Rust/Axum et workspace Cargo partagé
+# ADR-001 — Rust/Axum microservices and shared Cargo workspace
 
-- **Statut** : Accepté (rétro-documenté depuis `main`)
-- **Date** : 2026-12-15
+- **Status**: Accepted (retrospectively documented from `main`)
+- **Date**: 2026-12-15
 
-## Contexte
+## Context
 
-Mario Chat doit fournir une messagerie temps réel avec comptes, communautés, salons, messages et présence. Le dépôt `main` contient trois services backend distincts (`auth_service`, `community_service`, `chat_service`) et un frontend Angular. Le choix technologique devait permettre une compilation statique, des performances prévisibles pour les WebSockets et un partage de contrats entre services.
+Mario Chat must provide real-time messaging with accounts, communities, channels, messages and presence. The `main` repository contains three distinct backend services (`auth_service`, `community_service`, `chat_service`) and an Angular frontend. The technology choice had to support static compilation, predictable WebSocket performance and shared contracts between services.
 
-## Décision
+## Decision
 
-- Écrire les trois services en **Rust** (édition 2024) avec **Axum** pour HTTP, **SQLx** pour PostgreSQL, **tonic** pour gRPC et **tracing** pour les logs.
-- Regrouper ces services dans un **workspace Cargo unique** (`back/Cargo.toml`) avec trois crates métier (`auth_service`, `community_service`, `chat_service`) et trois crates partagées :
-  - `shared/contracts` : structures d'événements temps réel (`RealtimeEvent`, `PresenceUpdate`, etc.) et module proto généré (`feature = "grpc"`), build via `tonic-build` ;
-  - `shared/auth` : `JwtValidator` RS256 et `AccessTokenClaims` ;
-  - `shared/telemetry` : initialisation OpenTelemetry OTLP et logs `tracing`.
-- Construire une image Docker par service avec un builder `rust:1.94-bookworm` et une image d'exécution `debian:bookworm-slim` (les Dockerfile copient tout `back/` pour satisfaire le workspace).
+- Write the three services in **Rust** (2024 edition), using **Axum** for HTTP, **SQLx** for PostgreSQL, **tonic** for gRPC and **tracing** for logs.
+- Group these services in a **single Cargo workspace** (`back/Cargo.toml`) with three business crates (`auth_service`, `community_service`, `chat_service`) and three shared crates:
+  - `shared/contracts`: real-time event structures (`RealtimeEvent`, `PresenceUpdate`, etc.) and generated proto module (`feature = "grpc"`), built using `tonic-build`;
+  - `shared/auth`: RS256 `JwtValidator` and `AccessTokenClaims`;
+  - `shared/telemetry`: OpenTelemetry OTLP initialization and `tracing` logs.
+- Build one Docker image per service using a `rust:1.94-bookworm` builder and a `debian:bookworm-slim` runtime image (the Dockerfiles copy all of `back/` to satisfy workspace requirements).
 
-## Alternatives envisagées
+## Alternatives Considered
 
-- **Monolithe Axum** : plus simple à déployer et à tester, mais contraire à l'objectif pédagogique d'architecture microservices et au découpage par bases.
-- **Node.js/NestJS** : écosystème plus familier pour le frontend, mais typage moins fort sur les contrats partagés et intérêt moindre pour le temps réel Rust.
-- **Go** : bon compromis pour les WebSockets, mais n'apportait pas le partage de crates et le typage générique déjà choisis par l'équipe.
-- **Workspace multi-dépôts** : isole mieux les versions, mais complique les changements de contrat et la CI ; le monorepo a été préféré pour un projet d'école.
+- **Axum monolith**: simpler deployment and testing, but inconsistent with the educational microservices objective and database ownership boundaries.
+- **Node.js/NestJS**: more familiar ecosystem for frontend developers, but weaker typing of shared contracts and less opportunity to explore Rust real-time programming.
+- **Go**: a good WebSocket compromise, but without the crate sharing and generic typing already selected by the team.
+- **Multi-repository workspace**: better version isolation but more complicated contract changes and CI; the monorepo was preferred for a school project.
 
-## Conséquences
+## Consequences
 
-### Positives
+### Positive
 
-- Contrats d'événements et validation JWT partagés, donc cohérents à la compilation tant que les services utilisent la même version du workspace.
-- Typage fort des DTO, des erreurs et des requêtes SQL.
-- Images autonomes, pas de runtime lourd côté services.
+- Shared event contracts and JWT validation are consistent at compile time as long as all services use the same workspace version.
+- Strong typing of DTOs, errors and SQL queries.
+- Self-contained images without a heavy service runtime.
 
-### Négatives / risques
+### Negative / Risks
 
-- Tout changement dans `shared/contracts` impacte les trois services et le frontend (qui duplique les types TypeScript à la main).
-- Les Dockerfile reconstruisent le workspace entier à chaque service (temps de build et taille de contexte) ; `objectif` ajoute des `.dockerignore` et des Dockerfile plus ciblés, non présents sur `main`.
-- Aucune CI n'est présente sur `main` ; les tests se limitent à 6 tests unitaires Rust (4 sur `resolve_invite_code`, 2 sur `constant_time_eq`).
-- Le crate `shared/telemetry` n'est pas utilisé par `auth_service` sur `main`, ce qui crée une asymétrie d'observabilité.
+- Changes to `shared/contracts` affect all three services and the frontend, which manually duplicates TypeScript types.
+- Dockerfiles rebuild the entire workspace for each service (build time and context size); `objectif` adds `.dockerignore` files and more targeted Dockerfiles not present on `main`.
+- No CI exists on `main`; tests are limited to six Rust unit tests (four for `resolve_invite_code`, two for `constant_time_eq`).
+- `shared/telemetry` is not used by `auth_service` on `main`, resulting in asymmetric observability.

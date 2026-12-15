@@ -1,43 +1,43 @@
-# ADR-006 — Temps réel : WebSocket sur community, Redis Pub/Sub et gRPC
+# ADR-006 — Real time: WebSocket on community, Redis Pub/Sub and gRPC
 
-- **Statut** : Accepté (rétro-documenté depuis `main`)
-- **Date** : 2026-12-15
+- **Status**: Accepted (retrospectively documented from `main`)
+- **Date**: 2026-12-15
 
-## Contexte
+## Context
 
-Les messages et la saisie doivent être diffusés instantanément aux membres d'un salon. `chat_service` écrit les messages, mais `community_service` connaît les salons et les adhésions et constitue le point d'entrée WebSocket le plus naturel. Il faut aussi pouvoir déployer plusieurs instances de `community_service` sans que les sessions WebSocket soient toutes sur la même machine.
+Messages and typing must be broadcast instantly to channel members. `chat_service` writes messages, but `community_service` knows channels and memberships and is the natural WebSocket entry point. Multiple `community_service` instances must be possible without all WebSocket sessions residing on one machine.
 
-## Décision
+## Decision
 
-- Servir le WebSocket **`GET /ws`** depuis `community_service`, avec un protocole JSON `op`/`d` (`HELLO`, `IDENTIFY`, `READY`, `SUBSCRIBE`, `UNSUBSCRIBE`, `HEARTBEAT`, `HEARTBEAT_ACK`, `TYPING_START`, `PRESENCE_UPDATE`, `DISPATCH`, `ERROR`).
-- Maintenir les sessions locales dans un `ConnectionHub` en mémoire (`DashMap<Uuid, ClientSession>` + index `channel_id → sessions`).
-- Diffuser les événements de salon via **Redis Pub/Sub** (`channel:{uuid}`) : chaque instance de `community_service` exécute `PSUBSCRIBE channel:*` et redistribue localement.
-- Exposer un serveur **gRPC `realtime.v1.RealtimeService`** dans `community_service` sur `:50051` (`GRPC_ADDR`) : `PublishEvent`, `GetPresences`, `DisconnectUser`. `chat_service` est client et publie les événements `MessageCreate`/`MessageDelete` de manière **best-effort**.
-- Stocker la présence dans **Redis** (`presence:{user_id}`, JSON statut + `updated_at`, TTL 45 s, suppression pour `OFFLINE`) et exposer `GET /api/communities/{id}/presences` pour le polling HTTP.
-- Authentifier les WebSockets par JWT dans la trame `IDENTIFY` (pas dans le handshake) ; authentifier gRPC par `x-internal-token`.
+- Serve **`GET /ws`** from `community_service` using an `op`/`d` JSON protocol (`HELLO`, `IDENTIFY`, `READY`, `SUBSCRIBE`, `UNSUBSCRIBE`, `HEARTBEAT`, `HEARTBEAT_ACK`, `TYPING_START`, `PRESENCE_UPDATE`, `DISPATCH`, `ERROR`).
+- Maintain local sessions in an in-memory `ConnectionHub` (`DashMap<Uuid, ClientSession>` and `channel_id → sessions` index).
+- Broadcast channel events using **Redis Pub/Sub** (`channel:{uuid}`): each `community_service` instance runs `PSUBSCRIBE channel:*` and redistributes locally.
+- Expose a **gRPC `realtime.v1.RealtimeService`** server in `community_service` on `:50051` (`GRPC_ADDR`): `PublishEvent`, `GetPresences`, `DisconnectUser`. `chat_service` is the client and publishes `MessageCreate`/`MessageDelete` events on a **best-effort** basis.
+- Store presence in **Redis** (`presence:{user_id}`, JSON status and `updated_at`, 45 s TTL, deletion for `OFFLINE`) and expose `GET /api/communities/{id}/presences` for HTTP polling.
+- Authenticate WebSockets with JWT in the `IDENTIFY` frame rather than the handshake; authenticate gRPC using `x-internal-token`.
 
-## Alternatives envisagées
+## Alternatives Considered
 
-- **WebSocket dans `chat_service`** : aurait obligé `chat_service` à interroger `community_service` pour chaque abonnement et à gérer les rôles en temps réel.
-- **Stream SSE** : plus simple, mais unidirectionnel ; la saisie, la présence et les commandes client exigent un canal bidirectionnel.
-- **Broker de messages (NATS, RabbitMQ, Kafka)** : meilleure durabilité et routage, mais composant supplémentaire non disponible dans l'environnement pédagogique ; Redis était déjà requis pour le rate limiting.
-- **Sessions collantes sans Pub/Sub** : ne fonctionne pas si le producteur et la session sont sur des instances différentes.
-- **WebSocket avec auth par en-tête/cookie au handshake** : plus propre, mais complexifie le client Angular et n'a pas été retenu.
+- **WebSocket in `chat_service`**: would require `chat_service` to query `community_service` for every subscription and handle roles in real time.
+- **SSE stream**: simpler but unidirectional; typing, presence and client commands require bidirectional communication.
+- **Message broker (NATS, RabbitMQ, Kafka)**: better durability and routing, but an extra component not available in the educational environment; Redis was already required for rate limiting.
+- **Sticky sessions without Pub/Sub**: fails when producer and session are on different instances.
+- **WebSocket handshake header/cookie authentication**: cleaner, but complicates the Angular client and was not selected.
 
-## Conséquences
+## Consequences
 
-### Positives
+### Positive
 
-- `chat_service` reste producteur d'événements sans connaître les sockets ; `community_service` reste seul gestionnaire des connexions.
-- Redis Pub/Sub permet une diffusion multi-instances pour les événements de salon.
-- Le protocole est simple et lisible (JSON), partagé par `shared_contracts`.
+- `chat_service` remains an event producer unaware of sockets; `community_service` is the sole connection manager.
+- Redis Pub/Sub supports multi-instance distribution of channel events.
+- The JSON protocol is simple and readable, shared through `shared_contracts`.
 
-### Négatives / risques
+### Negative / Risks
 
-- **État local non distribué** : `Target::UserId` et `DisconnectUser` n'atteignent que les sessions de l'instance qui reçoit l'appel ; `Target::GuildId` n'est pas implémenté (log seulement, `delivered=true`).
-- **Présence non fiable en multi-session** : une seule clé par utilisateur ; la fermeture d'une session passe l'utilisateur `OFFLINE` même si d'autres sessions existent.
-- **Pas de diffusion de présence** : l'événement `PresenceUpdate` existe mais n'est jamais émis ; le front poll toutes les 10 s.
-- **Livraison au mieux** : pas d'outbox, pas de retry ; un événement peut être perdu si gRPC ou Redis échoue.
-- **Listener Pub/Sub sans reconnexion** : une coupure Redis laisse l'instance sans diffusion jusqu'à redémarrage.
-- **Sécurité WS** : un `IDENTIFY` répété peut changer l'utilisateur de la session ; `UNSUBSCRIBE` et `TYPING_START` ne revérifient pas les droits.
-- Le contrat d'événements diffère entre `main` (PascalCase) et `objectif` (SCREAMING_SNAKE_CASE, champs enrichis) : voir RFC-005.
+- **Non-distributed local state**: `Target::UserId` and `DisconnectUser` reach only sessions on the receiving instance; `Target::GuildId` is unimplemented (log only, `delivered=true`).
+- **Unreliable multi-session presence**: one key per user; closing one session sets the user `OFFLINE` even if other sessions exist.
+- **No presence broadcast**: `PresenceUpdate` exists but is never emitted; frontend polls every 10 s.
+- **Best-effort delivery**: no outbox or retry; events may be lost if gRPC or Redis fails.
+- **Pub/Sub listener without reconnection**: Redis interruption leaves the instance without distribution until restart.
+- **WS security**: repeated `IDENTIFY` may change the session user; `UNSUBSCRIBE` and `TYPING_START` do not recheck permissions.
+- Event contracts differ between `main` (PascalCase) and `objectif` (SCREAMING_SNAKE_CASE and enriched fields): see RFC-005.

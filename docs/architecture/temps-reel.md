@@ -1,19 +1,19 @@
-# Architecture — temps réel
+# Architecture — Real Time
 
-Ce document décrit la chaîne temps réel réellement implémentée sur `main` : WebSocket client, hub de sessions, présence Redis, bus Redis Pub/Sub et service gRPC `RealtimeService`. Les limites observées sont regroupées en fin de document.
+This document describes the real-time chain implemented on `main`: client WebSocket, session hub, Redis presence and Pub/Sub, and the gRPC `RealtimeService`. Known limitations are collected below.
 
-## 1. Vue d'ensemble
+## 1. Overview
 
 ```mermaid
 flowchart LR
-    subgraph Client["Navigateur"]
+    subgraph Client["Browser"]
         WS["RealtimeService Angular\nWebSocket /ws"]
-        Poll["Polling HTTP toutes les 10 s\nnon-lus + présences"]
+        Poll["HTTP polling every 10 s\nunread counts + presence"]
     end
 
     subgraph CS["community_service"]
         Handler["ws/session.rs\nhandle_socket"]
-        Hub["ConnectionHub\nDashMap en mémoire"]
+        Hub["ConnectionHub\nin-memory DashMap"]
         Presence["PresenceManager"]
         PubSubBus["PubSubBus (PUBLISH)"]
         Listener["run_pubsub_listener\nPSUBSCRIBE channel:*"]
@@ -32,45 +32,43 @@ flowchart LR
     Hub -->|"DISPATCH"| WS
     Poll -->|"GET /api/channels/{id}/unread-count\nGET /api/communities/{id}/presences"| CS
     GRPC -->|"PUBLISH channel:{uuid}"| PubSubBus
-    GRPC -->|"sessions locales Target::UserId"| Hub
-    GRPC -->|"lecture présence"| Presence
+    GRPC -->|"local sessions Target::UserId"| Hub
+    GRPC -->|"read presence"| Presence
     GRPC -.->|"DisconnectUser"| Hub
 ```
 
-Points structurants :
+- `community_service` serves `GET /ws` (no `/api`, unchanged by Traefik).
+- Chat produces message events, sends them via gRPC to community, which publishes to Redis and redistributes to subscribed WebSocket sessions.
+- `ConnectionHub` is instance-local; only Redis Pub/Sub synchronizes channel events between instances.
 
-- Le WebSocket est servi par `community_service` sur `GET /ws` (sans préfixe `/api`, non modifié par Traefik).
-- Les événements de messages sont produits par `chat_service`, envoyés en gRPC à `community_service`, publiés dans Redis, puis redistribués aux sessions WebSocket abonnées au salon.
-- `ConnectionHub` est **local à une instance** ; seul le Pub/Sub Redis synchronise les événements de salon entre instances.
+## 2. WebSocket Protocol
 
-## 2. Protocole WebSocket
+Implementation: `back/community_service/src/ws/protocol.rs`, `ws/session.rs`.
 
-Implémentation : `back/community_service/src/ws/protocol.rs` et `ws/session.rs`.
+JSON envelope `{"op": "...", "d": ...}`; tag `op`, content `d`.
 
-Les trames sont du JSON avec enveloppe `{"op": "...", "d": ...}`. Le tag est `op`, le contenu `d`.
+### 2.1 Client → Server
 
-### 2.1 Client → serveur
-
-| `op` | `d` | Effet |
+| `op` | `d` | Effect |
 |---|---|---|
-| `IDENTIFY` | `{"token":"<access JWT>"}` | Valide le JWT RS256, associe la session à `sub`, passe la présence à `ONLINE`, répond `READY`. |
-| `SUBSCRIBE` | `{"channel_id":"<uuid>"}` | Vérifie en SQL que le salon et la communauté sont actifs et que l'utilisateur peut lire le salon ; ajoute la session aux abonnés locaux. |
-| `UNSUBSCRIBE` | `{"channel_id":"<uuid>"}` | Retire la session des abonnés locaux, sans contrôle supplémentaire. |
-| `HEARTBEAT` | absent ou `null` | Renouvelle le TTL de présence (`EXPIRE 45`, ou recrée `ONLINE` si absent) et répond `HEARTBEAT_ACK`. |
-| `TYPING_START` | `{"channel_id":"<uuid>"}` | Exige un abonnement préalable de la session ; publie `TypingStart` sur `channel:{channel_id}`. |
-| `PRESENCE_UPDATE` | `{"status":"ONLINE\|IDLE\|DND\|OFFLINE"}` | Met à jour la clé Redis de présence. Aucun événement n'est diffusé aux autres clients. |
+| `IDENTIFY` | `{"token":"<access JWT>"}` | Validate RS256 JWT, associate session with `sub`, set ONLINE, send READY |
+| `SUBSCRIBE` | `{"channel_id":"<uuid>"}` | SQL checks active channel/community and read permission; add local subscription |
+| `UNSUBSCRIBE` | `{"channel_id":"<uuid>"}` | Remove local subscription without extra check |
+| `HEARTBEAT` | Absent or `null` | Extend presence TTL (`EXPIRE 45` or recreate ONLINE); HEARTBEAT_ACK |
+| `TYPING_START` | `{"channel_id":"<uuid>"}` | Requires session subscription; publishes `TypingStart` on `channel:{channel_id}` |
+| `PRESENCE_UPDATE` | `{"status":"ONLINE\|IDLE\|DND\|OFFLINE"}` | Update Redis presence; no broadcast to other clients |
 
-### 2.2 Serveur → client
+### 2.2 Server → Client
 
-| `op` | `d` | Moment |
+| `op` | `d` | Timing |
 |---|---|---|
-| `HELLO` | `{"heartbeat_interval_ms":30000}` | Immédiatement à l'ouverture, avant toute authentification. |
-| `READY` | `{"user_id":"<uuid>"}` | Après un `IDENTIFY` valide. |
-| `HEARTBEAT_ACK` | absent | En réponse à `HEARTBEAT`. |
-| `DISPATCH` | `{"event": {...}}` | Événement de salon ou ciblé utilisateur ; `extra` optionnel n'est jamais renseigné sur `main`. |
-| `ERROR` | `{"message":"..."}` | Erreur de protocole, JWT invalide, accès refusé, etc. La connexion n'est pas fermée. |
+| `HELLO` | `{"heartbeat_interval_ms":30000}` | Immediately upon opening, before auth |
+| `READY` | `{"user_id":"<uuid>"}` | Valid IDENTIFY |
+| `HEARTBEAT_ACK` | Absent | HEARTBEAT response |
+| `DISPATCH` | `{"event": {...}}` | Channel/user event; optional `extra` never set on `main` |
+| `ERROR` | `{"message":"..."}` | Protocol error, invalid JWT, denied access etc.; socket not closed |
 
-Forme d'un `DISPATCH` de message sur `main` :
+Example message dispatch:
 
 ```json
 {
@@ -82,7 +80,7 @@ Forme d'un `DISPATCH` de message sur `main` :
         "id": "uuid",
         "channel_id": "uuid",
         "author_id": "uuid",
-        "content": "Bonjour",
+        "content": "Hello",
         "created_at": "2026-12-15T10:00:00Z"
       }
     }
@@ -90,22 +88,22 @@ Forme d'un `DISPATCH` de message sur `main` :
 }
 ```
 
-Les variantes du contrat `RealtimeEvent` sur `main` sont `PresenceUpdate`, `TypingStart`, `MessageCreate`, `MessageDelete` (PascalCase, sans `rename_all`). `MessageDelete` contient `{"message_id","channel_id"}`. Voir [`../specifications/contrats.md`](../specifications/contrats.md) pour le contrat complet et la comparaison avec `objectif`.
+`RealtimeEvent` variants on `main`: `PresenceUpdate`, `TypingStart`, `MessageCreate`, `MessageDelete` (PascalCase, no `rename_all`). `MessageDelete` has `message_id` and `channel_id`. See [contracts](../specifications/contrats.md) and comparison with `objectif`.
 
-## 3. Cycle de vie d'une session
+## 3. Session Lifecycle
 
-### 3.1 Connexion et authentification
+### 3.1 Connection and Authentication
 
-1. `GET /ws` → upgrade, `HELLO` envoyé via le canal `mpsc` de la session (buffer 128).
-2. La boucle de lecture attend des trames texte, `Ping`/`Pong` ou `Close`. Un timeout de 45 s (`HEARTBEAT_TIMEOUT_SECS`) ferme la session si aucune activité n'est reçue.
-3. `IDENTIFY {token}` : le JWT est validé par `state.jwt_validator`. En cas de succès, `user_id` est mémorisé, `hub.set_user` est appelé, la présence passe à `ONLINE`, `READY` est envoyé.
-4. Un second `IDENTIFY` est accepté et remplace l'utilisateur de la session (changement d'identité possible sur une même socket).
+1. GET `/ws` upgrades; HELLO sent via session `mpsc` (buffer 128).
+2. Read loop expects text, Ping/Pong or Close; 45 s `HEARTBEAT_TIMEOUT_SECS` closes idle sessions.
+3. IDENTIFY validates JWT using `state.jwt_validator`; saves user, calls `hub.set_user`, sets ONLINE, sends READY.
+4. A second IDENTIFY is accepted and changes session user.
 
-> **Validateur JWT distinct.** `community_service/src/main.rs` crée d'abord un validateur à partir de `Config`, puis **l'écrase** par `ws::session::load_jwt_validator().map(Arc::new)`. Ce dernier lit `JWT_PUBLIC_KEY_PEM` ou, en repli, le fichier pointé par `JWT_PUBLIC_KEY_PATH`, et utilise par défaut `JWT_ISSUER=auth_service` et `JWT_AUDIENCE=mario_chat` — et non les défauts du service (`mario-chat-auth` / `mario-chat-services`). Le même `Option<Arc<JwtValidator>>` sert aussi au middleware HTTP `AuthUser`. Conséquence : sans `JWT_ISSUER`/`JWT_AUDIENCE` explicites (ou si la clé n'est pas lisible), HTTP et WebSocket peuvent rejeter des JWT pourtant valides. Compose fournit ces variables, ce qui masque le problème en local.
+**Separate JWT validator:** `community_service/src/main.rs` creates `Config` validator then overwrites it with `ws::session::load_jwt_validator().map(Arc::new)`. Reads `JWT_PUBLIC_KEY_PEM` or `JWT_PUBLIC_KEY_PATH`, defaults `JWT_ISSUER=auth_service`, `JWT_AUDIENCE=mario_chat` rather than service defaults (`mario-chat-auth`/`mario-chat-services`). HTTP `AuthUser` uses the same optional validator. Without explicit issuer/audience or readable key, HTTP and WS may reject otherwise valid tokens; Compose supplies values and masks this locally.
 
-### 3.2 Abonnement à un salon
+### 3.2 Channel Subscription
 
-La requête SQL vérifie simultanément :
+SQL simultaneously verifies:
 
 ```sql
 SELECT EXISTS(
@@ -124,75 +122,72 @@ SELECT EXISTS(
 )
 ```
 
-- Un abonnement réussi n'envoie pas d'accusé de réception ; seul un échec produit `ERROR`.
-- `SUBSCRIBE` est idempotent côté `HashSet` de la session.
-- `UNSUBSCRIBE` retire la session localement même si elle n'était pas abonnée.
-- `TYPING_START` exige que `channel_id` figure dans les abonnements de la session, mais ne republie pas de vérification SQL.
+- Success has no acknowledgement; failure sends ERROR.
+- SUBSCRIBE idempotent in session HashSet.
+- UNSUBSCRIBE removes local subscription even if absent.
+- TYPING_START requires existing subscription but no renewed SQL check.
 
-### 3.3 Heartbeat et fermeture
+### 3.3 Heartbeat and Closure
 
-- `HELLO.heartbeat_interval_ms = 30000` ; le client envoie `HEARTBEAT` à cet intervalle.
-- Côté serveur, **toute trame texte** (y compris `SUBSCRIBE` ou une trame invalide), `Ping` et `Pong` réinitialisent le timeout de 45 s.
-- Sur `Close`, erreur de lecture ou timeout : `hub.unregister(session_id)` retire la session et ses abonnements ; si la session était identifiée, `presence.set_status(user_id, OFFLINE)` supprime la clé `presence:{user_id}`.
-- Le writer task est attendu au maximum 2 s.
+- `HELLO.heartbeat_interval_ms = 30000`; client sends HEARTBEAT at that interval.
+- All text frames (including invalid frames), Ping and Pong reset 45 s read timeout.
+- Close/read error/timeout: `hub.unregister(session_id)` removes session/subscriptions; identified user set Offline, deleting `presence:{user_id}`.
+- Writer task awaited at most two seconds.
 
-### 3.4 Présence
+### 3.4 Presence
 
-Implémentation : `back/community_service/src/presence/mod.rs`.
+Implementation: `back/community_service/src/presence/mod.rs`.
 
-- Clé : `presence:{user_id}`.
-- Valeur pour `ONLINE`/`IDLE`/`DND` : JSON `{"status":"<SCREAMING_SNAKE_CASE>","updated_at":"<RFC3339>"}` avec `SET EX 45`.
-- `OFFLINE` : `DEL` de la clé.
-- Lecture : clé absente ou JSON invalide ⇒ `{"status":"OFFLINE","updated_at":<now>}`.
-- `touch_heartbeat` : si la clé existe, `EXPIRE 45` ; sinon recrée `ONLINE` (un utilisateur `IDLE`/`DND` dont la clé a expiré repasse donc `ONLINE` au heartbeat suivant).
-- La présence n'est **pas** diffusée en WebSocket sur `main` : le front interroge périodiquement `GET /api/communities/{id}/presences`.
+- Key `presence:{user_id}`.
+- ONLINE/IDLE/DND JSON `{"status":"<SCREAMING_SNAKE_CASE>","updated_at":"<RFC3339>"}` with `SET EX 45`.
+- OFFLINE: DEL key.
+- Missing key or invalid JSON → `{"status":"OFFLINE","updated_at":<now>}`.
+- `touch_heartbeat`: `EXPIRE 45` if present, otherwise recreates ONLINE; expired IDLE/DND returns ONLINE at next heartbeat.
+- No WS presence broadcast on `main`; frontend periodically polls `GET /api/communities/{id}/presences`.
 
 ## 4. Redis Pub/Sub
 
-Implémentation : `back/community_service/src/pubsub/mod.rs`.
+Implementation: `back/community_service/src/pubsub/mod.rs`.
 
-- Topic : `channel:{channel_id}`.
-- Payload publié : `{"event":<RealtimeEvent>}`.
-- Chaque instance de `community_service` lance `run_pubsub_listener` au démarrage : `PSUBSCRIBE channel:*`, puis conversion du nom de topic en UUID et `hub.broadcast_to_channel(channel_id, DISPATCH{event})`.
-- La diffusion locale utilise `try_send` sur le canal `mpsc` de chaque session : si le buffer de 128 messages est plein, le message est abandonné avec un log d'avertissement (pas de backpressure).
-- En cas d'échec de connexion ou de `PSUBSCRIBE` au démarrage, le listener logue et **retourne définitivement** ; il n'y a pas de reconnexion. Une coupure ultérieure du flux termine également la tâche sans relance.
+- Topic `channel:{channel_id}`, payload `{"event":<RealtimeEvent>}`.
+- Each community instance starts `run_pubsub_listener`: `PSUBSCRIBE channel:*`, parse topic UUID, `hub.broadcast_to_channel(channel_id, DISPATCH{event})`.
+- Local delivery `try_send` to session `mpsc`; full 128-message buffer drops event with warning, no backpressure.
+- Initial connection/PSUBSCRIBE failure logs and permanently returns; later stream interruption also ends task without restart.
 
-## 5. Service gRPC `RealtimeService`
+## 5. gRPC `RealtimeService`
 
-Implémentation : `back/community_service/src/grpc/mod.rs`, `back/proto/realtime.proto`, client `back/chat_service/src/realtime.rs`.
+Implementation: `back/community_service/src/grpc/mod.rs`, `back/proto/realtime.proto`, client `back/chat_service/src/realtime.rs`.
 
-- Adresse d'écoute : `GRPC_ADDR` (défaut `0.0.0.0:50051`), non publiée par Compose sur `main`.
-- Authentification : intercepteur lisant `x-internal-token` (ou, sur `objectif`, `Authorization: Bearer`) et comparant à `INTERNAL_SERVICE_TOKEN` chargé **au démarrage** du serveur gRPC. Un jeton vide rejette tous les appels.
-- `PublishEvent` :
-  - désérialise `payload_json` en `RealtimeEvent` (le champ `event_type` n'est pas utilisé pour le routage ni pour la sérialisation) ;
-  - `Target::ChannelId(uuid)` : `PUBLISH channel:{uuid}` puis réponse `delivered: true` ;
-  - `Target::UserId(uuid)` : envoie `DISPATCH` aux sessions **locales** de cet utilisateur ;
-  - `Target::GuildId` : simple log `debug`, aucune diffusion, réponse `delivered: true` ;
-  - `trace_parent` : ignoré.
-- `GetPresences` : lit Redis pour chaque UUID fourni ; retourne le statut proto et `updated_at_unix`. UUID invalide ⇒ `INVALID_ARGUMENT`.
-- `DisconnectUser` : retire les sessions locales de l'utilisateur du hub et compte `sessions_closed`. Aucune trame `Close` n'est envoyée et la boucle de lecture de la session n'est pas réveillée ; la socket peut donc rester ouverte jusqu'à son timeout heartbeat.
+- `GRPC_ADDR` default `0.0.0.0:50051`, unpublished by Compose on `main`.
+- Interceptor reads `x-internal-token` (also `Authorization: Bearer` on `objectif`) and compares to startup-loaded `INTERNAL_SERVICE_TOKEN`. Empty rejects all.
+- `PublishEvent`: deserialize `payload_json` to `RealtimeEvent`; `event_type` unused for routing/serialization.
+  - `Target::ChannelId(uuid)`: publish `channel:{uuid}`, return `delivered: true`.
+  - `Target::UserId(uuid)`: DISPATCH to local user sessions only.
+  - `Target::GuildId`: debug log only, no broadcast, still `delivered: true`.
+  - `trace_parent` ignored.
+- `GetPresences`: read Redis for each UUID; return proto status and `updated_at_unix`; invalid UUID → `INVALID_ARGUMENT`.
+- `DisconnectUser`: remove local user sessions and count `sessions_closed`; no Close frame or wakeup of read loop; socket may remain until timeout.
 
-Côté `chat_service` :
+Chat client:
+- `connect_lazy()` at startup to `REALTIME_SERVICE_URL` (default `http://127.0.0.1:50051`), 2 s / 5 s timeouts.
+- `publish_event` serializes, adds `x-internal-token`, calls `PublishEvent`; errors if RPC fails or `delivered=false`.
+- Best effort: `create_message` and `delete_message` log warnings and still return 201/204; no retry queue/outbox.
 
-- Le client gRPC est construit au démarrage avec `connect_lazy()` vers `REALTIME_SERVICE_URL` (défaut `http://127.0.0.1:50051`), timeouts 2 s / 5 s.
-- `publish_event` sérialise l'événement, ajoute `x-internal-token = INTERNAL_SERVICE_TOKEN`, appelle `PublishEvent`, et remonte une erreur si `delivered=false` ou si l'appel échoue.
-- La publication est **best-effort** : `create_message` et `delete_message` loguent un warning en cas d'échec et renvoient quand même `201`/`204`. Aucune file de retry ni outbox.
+## 6. Known Limitations on `main`
 
-## 6. Limites et défauts connus sur `main`
-
-| # | Constat | Impact | Référence |
+| # | Observation | Impact | Reference |
 |---|---|---|---|
-| 1 | Validateur JWT WS distinct du validateur de `Config`, avec défauts `auth_service` / `mario_chat` | Rejets d'authentification si les variables d'env ne sont pas toutes définies ; HTTP et WS dépendent du même validateur rechargé | `community_service/src/main.rs`, `ws/session.rs::load_jwt_validator` |
-| 2 | `IDENTIFY` répété accepté et change l'utilisateur de la session | Détournement d'une session déjà authentifiée | `ws/session.rs` |
-| 3 | Présence mono-clé sans comptage de sessions | Fermer un onglet passe l'utilisateur `OFFLINE` alors qu'un autre onglet/une autre instance est connecté | `ws/session.rs`, `presence/mod.rs` |
-| 4 | `PRESENCE_UPDATE` et `PresenceUpdate` ne sont jamais diffusés | Les autres clients ne voient les changements qu'au prochain polling HTTP (10 s) | `ws/session.rs`, contrat |
-| 5 | Aucune reconnexion du listener Redis Pub/Sub | Après une coupure Redis ou un échec initial, plus aucun événement de salon n'atteint l'instance | `pubsub/mod.rs` |
-| 6 | `Target::GuildId` non implémenté mais renvoie `delivered=true` | Faux positifs pour un appelant | `grpc/mod.rs` |
-| 7 | `Target::UserId` et `DisconnectUser` limités aux sessions locales | Comportement incomplet en multi-instances ; pas de diffusion Redis pour ces cibles | `grpc/mod.rs`, `ws/mod.rs` |
-| 8 | `DisconnectUser` ne ferme pas activement la socket | Déconnexion effective retardée jusqu'au timeout (45 s) ou à la fermeture client | `ws/mod.rs::disconnect_user` |
-| 9 | `trace_parent` et `event_type` ignorés | Pas de propagation distribuée ni de routage par type | `grpc/mod.rs` |
-| 10 | Événements de messages non fiables (best-effort) | Un message créé/supprimé pendant une panne gRPC/Redis n'est pas rediffusé ; le client doit recharger l'historique | `chat_service/src/api.rs`, `realtime.rs` |
-| 11 | `UNSUBSCRIBE` et `TYPING_START` sans revérification des droits | Un utilisateur exclu garde l'abonnement jusqu'à la fin de la session ; le contrôle se fait à l'abonnement | `ws/session.rs` |
-| 12 | Aucune limite de messages entrants / taille de trame explicite | Un client peut envoyer de gros messages ou spammer `TYPING_START` | `ws/session.rs` |
+| 1 | Separate JWT validator defaults `auth_service` / `mario_chat` | Missing env can reject valid HTTP and WS tokens | `main.rs`, `ws/session.rs::load_jwt_validator` |
+| 2 | Repeated IDENTIFY changes user | Authenticated session identity can change | `ws/session.rs` |
+| 3 | One presence key, no session count | Closing one tab sets user offline despite others | `ws/session.rs`, `presence/mod.rs` |
+| 4 | Presence updates not broadcast | Others see changes only on next HTTP poll (10 s) | `ws/session.rs`, contract |
+| 5 | No Redis Pub/Sub listener reconnect | Channel events stop reaching instance after failure | `pubsub/mod.rs` |
+| 6 | Guild target unimplemented, delivered=true | False positive | `grpc/mod.rs` |
+| 7 | User target/disconnect local only | Incomplete multi-instance behavior | `grpc/mod.rs`, `ws/mod.rs` |
+| 8 | Disconnect does not actively close | Delayed until timeout (45 s) or client closes | `ws/mod.rs::disconnect_user` |
+| 9 | Trace parent/event type ignored | No distributed trace propagation or type routing | `grpc/mod.rs` |
+| 10 | Best-effort message events | Outage loses live event; reload history | `chat_service/src/api.rs`, `realtime.rs` |
+| 11 | No permission recheck on unsubscribe/typing | Kicked member may retain subscription until session ends | `ws/session.rs` |
+| 12 | No explicit inbound frame size/rate limit | Large frames or typing spam | `ws/session.rs` |
 
-La convergence de ces points est traitée dans [`../rfc/RFC-004-temps-reel.md`](../rfc/RFC-004-temps-reel.md) et [`../plans/ecarts-documentation-et-dette.md`](../plans/ecarts-documentation-et-dette.md).
+Convergence is addressed in [RFC-004](../rfc/RFC-004-temps-reel.md) and [technical debt](../plans/ecarts-documentation-et-dette.md).
