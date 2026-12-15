@@ -1,4 +1,6 @@
 import { Component, OnInit, inject } from '@angular/core';
+import { Location } from '@angular/common';
+import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { getAvatarByKey } from '../../core/models/avatars';
 
@@ -13,6 +15,10 @@ import { getAvatarByKey } from '../../core/models/avatars';
     </div>
 
     <section class="profile-card">
+      <button class="back-btn" type="button" (click)="goBack()">
+        ← Retour
+      </button>
+
       <header class="profile-header">
         <h1>Profil</h1>
         <p class="subtitle">Informations de ton compte</p>
@@ -59,12 +65,22 @@ import { getAvatarByKey } from '../../core/models/avatars';
 })
 export class ProfileComponent implements OnInit {
   readonly authService = inject(AuthService);
+  private readonly location = inject(Location);
+  private readonly router = inject(Router);
 
   protected readonly getAvatar = getAvatarByKey;
 
   ngOnInit(): void {
     if (!this.authService.currentUser()) {
       this.authService.loadMe().subscribe();
+    }
+  }
+
+  goBack(): void {
+    if (window.history.length > 1) {
+      this.location.back();
+    } else {
+      void this.router.navigate(['/chat']);
     }
   }
 

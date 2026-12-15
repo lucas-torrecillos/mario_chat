@@ -179,3 +179,27 @@
   color: #fde047;
 }
 
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #ffffff;
+  background-color: #1e1f22;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.back-btn:hover {
+  background-color: #2b2d31;
+}
+
+.back-btn:active {
+  transform: translateY(1px);
+}
+
