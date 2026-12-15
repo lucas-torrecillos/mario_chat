@@ -1,25 +1,25 @@
-import {Component, OnInit, inject, signal, computed} from '@angular/core';
+import {Component, computed, DestroyRef, inject, OnDestroy, OnInit, signal} from '@angular/core';
 import {HttpErrorResponse} from '@angular/common/http';
 import {firstValueFrom} from 'rxjs';
 import {AuthService} from '../../core/services/auth.service';
 import {ChatService} from '../../core/services/chat.service';
 import {CommunityService} from '../../core/services/community.service';
 import {
-    Community,
     Channel,
-    Member,
+    Community,
+    CreateChannelRequest,
     CreateCommunityRequest,
-    CreateChannelRequest
+    Member
 } from '../../core/models/community.model';
 import {Message} from '../../core/models/chat.model';
-import {OnDestroy, DestroyRef} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {RealtimeService, RealtimeEvent} from '../../core/services/realtime.service';
+import {RealtimeEvent, RealtimeService} from '../../core/services/realtime.service';
 import {CommunitySidebarComponent} from './components/community-sidebar/community-sidebar.component';
 import {ChannelSidebarComponent} from './components/channel-sidebar/channel-sidebar.component';
 import {UserPanelComponent} from './components/user-panel/user-panel.component';
 import {MessageListComponent} from './components/message-list/message-list.component';
 import {MessageInputComponent} from './components/message-input/message-input.component';
+import {CommunityInviteComponent} from "./components/community-invite/community-invite.component";
 
 @Component({
     selector: 'app-chat',
@@ -30,6 +30,7 @@ import {MessageInputComponent} from './components/message-input/message-input.co
         UserPanelComponent,
         MessageListComponent,
         MessageInputComponent,
+        CommunityInviteComponent,
     ],
     templateUrl: './chat.component.html',
     styleUrl: './chat.component.css',
@@ -114,6 +115,15 @@ export class ChatComponent implements OnInit, OnDestroy {
         (this.selectedChannel()?.channel_type === 'discussion' || this.canModerate())
     );
 
+    //Community invitations
+    readonly joinFormOpen = signal(false);
+    readonly joiningCommunity = signal(false);
+    readonly communityJoinError = signal('');
+
+    //Invitation management
+    readonly generatingInvite = signal(false);
+    readonly inviteError = signal('');
+
     ngOnInit(): void {
         //Listen for realtime events
         this.realtimeService.events$
@@ -153,6 +163,8 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Select a community and retrieve its channels
     async selectCommunity(community: Community): Promise<void> {
+        this.inviteError.set('');
+
         //Reset the channel creation form
         this.channelFormOpen.set(false);
         this.channelCreationError.set('');
@@ -518,6 +530,83 @@ export class ChatComponent implements OnInit, OnDestroy {
             }
         } finally {
             this.creatingChannel.set(false);
+        }
+    }
+
+    //Join a community using an invitation code
+    async joinByInvite(code: string): Promise<void> {
+        if (this.joiningCommunity()) return;
+
+        this.joiningCommunity.set(true);
+        this.communityJoinError.set('');
+
+        try {
+            const member = await firstValueFrom(
+                this.communityService.joinByInvite(code)
+            );
+
+            const community = await firstValueFrom(
+                this.communityService.getCommunity(member.community_id)
+            );
+
+            //Add the community to the sidebar if necessary
+            this.communities.update(communities =>
+                communities.some(existing => existing.id === community.id)
+                    ? communities
+                    : [...communities, community]
+            );
+
+            this.joinFormOpen.set(false);
+
+            //Open the joined community
+            await this.selectCommunity(community);
+        } catch (error) {
+            if (error instanceof HttpErrorResponse) {
+                switch (error.status) {
+                    case 404:
+                        this.communityJoinError.set('Invalid invitation code.');
+                        break;
+                    case 409:
+                        this.communityJoinError.set('You are already a member of this community.');
+                        break;
+                    default:
+                        this.communityJoinError.set('Unable to join community.');
+                }
+            } else {
+                this.communityJoinError.set('Unable to join community.');
+            }
+        } finally {
+            this.joiningCommunity.set(false);
+        }
+    }
+
+    //Generate a new community invitation code
+    async regenerateInvite(): Promise<void> {
+        const community = this.selectedCommunity();
+
+        if (!community || !this.canModerate() || this.generatingInvite()) return;
+
+        this.generatingInvite.set(true);
+        this.inviteError.set('');
+
+        try {
+            const response = await firstValueFrom(this.communityService.regenerateInvite(community.id));
+            //Update the community list
+            this.communities.update(communities =>
+                communities.map(existing =>
+                    existing.id === response.community_id ? {...existing, invite_code: response.invite_code} : existing)
+            );
+            //Update the selected community
+            const selected = this.selectedCommunity();
+            if (selected?.id === response.community_id) {
+                this.selectedCommunity.set({...selected, invite_code: response.invite_code});
+            }
+        } catch {
+            if (this.selectedCommunity()?.id === community.id) {
+                this.inviteError.set('Unable to generate invitation code.');
+            }
+        } finally {
+            this.generatingInvite.set(false);
         }
     }
 }

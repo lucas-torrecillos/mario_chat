@@ -134,3 +134,14 @@ hr {
 .creation-error {
     color: var(--discord-danger);
 }
+
+/* Join community button */
+.join-button {
+    color: #23a55a;
+    font-size: 24px;
+}
+
+.join-button:hover {
+    background: #23a55a;
+    color: white;
+}

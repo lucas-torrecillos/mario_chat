@@ -1,4 +1,4 @@
-import {Component, input, output, model} from '@angular/core';
+import {Component, input, model, output} from '@angular/core';
 import {Community, CreateCommunityRequest} from '../../../../core/models/community.model';
 
 @Component({
@@ -22,16 +22,27 @@ export class CommunitySidebarComponent {
 
     readonly createRequested = output<CreateCommunityRequest>();
 
+    //Community invitations
+    readonly joinOpen = model(false);
+    readonly joining = input(false);
+    readonly joinError = input('');
+    readonly joinRequested = output<string>();
+
     //Submit the community creation form
     submitCreation(name: string, description: string): void {
         const trimmedName = name.trim();
-
         if (trimmedName.length < 2 || trimmedName.length > 100 || this.creating()) return;
-
         this.createRequested.emit({
             name: trimmedName,
             description: description.trim(),
             is_public: true,
         });
+    }
+
+    //Submit an invitation code
+    submitInvitation(code: string): void {
+        const inviteCode = code.trim().toUpperCase();
+        if (!inviteCode || this.joining()) return;
+        this.joinRequested.emit(inviteCode);
     }
 }

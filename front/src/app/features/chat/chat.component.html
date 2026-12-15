@@ -7,8 +7,12 @@
             [(createOpen)]="communityFormOpen"
             [creating]="creatingCommunity()"
             [creationError]="communityCreationError()"
+            [(joinOpen)]="joinFormOpen"
+            [joining]="joiningCommunity()"
+            [joinError]="communityJoinError()"
             (communitySelected)="selectCommunity($event)"
             (createRequested)="createCommunity($event)"
+            (joinRequested)="joinByInvite($event)"
     />
 
     <!--Channel sidebar-->
@@ -26,6 +30,16 @@
                 (channelSelected)="selectChannel($event)"
                 (createRequested)="createChannel($event)"
         />
+
+        <!--Community invitation management-->
+        @if (selectedCommunity() && canModerate()) {
+            <app-community-invite
+                    [inviteCode]="selectedCommunity()?.invite_code ?? null"
+                    [generating]="generatingInvite()"
+                    [error]="inviteError()"
+                    (regenerateRequested)="regenerateInvite()"
+            />
+        }
 
         <app-user-panel
                 [username]="authService.currentUser()?.username ?? ''"

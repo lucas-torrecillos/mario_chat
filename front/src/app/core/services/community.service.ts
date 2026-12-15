@@ -1,14 +1,15 @@
-import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import { environment } from '../../../environments/environment';
+import {inject, Injectable} from '@angular/core';
+import {HttpClient, HttpParams} from '@angular/common/http';
+import {Observable} from 'rxjs';
+import {environment} from '../../../environments/environment';
 import {
-    Community,
     Channel,
-    Member,
-    PaginatedCommunitiesResponse,
-    CreateCommunityRequest,
+    Community,
     CreateChannelRequest,
+    CreateCommunityRequest,
+    InviteCodeResponse,
+    Member,
+    PaginatedCommunitiesResponse
 } from '../models/community.model';
 
 @Injectable({
@@ -26,7 +27,7 @@ export class CommunityService {
             params = params.set('cursor', cursor);
         }
 
-        return this.http.get<PaginatedCommunitiesResponse>(`${this.baseUrl}/communities`, { params });
+        return this.http.get<PaginatedCommunitiesResponse>(`${this.baseUrl}/communities`, {params});
     }
 
     //Retrieve a specific community
@@ -67,5 +68,10 @@ export class CommunityService {
     //Retrieve the members of a community
     getMembers(communityId: string): Observable<Member[]> {
         return this.http.get<Member[]>(`${this.baseUrl}/communities/${communityId}/members`);
+    }
+
+    //Generate a new invitation code
+    regenerateInvite(communityId: string): Observable<InviteCodeResponse> {
+        return this.http.post<InviteCodeResponse>(`${this.baseUrl}/communities/${communityId}/invite/regenerate`, {});
     }
 }

@@ -19,6 +19,12 @@ export interface Community {
     updated_at: string;
 }
 
+//Invitation code returned by the Community Service
+export interface InviteCodeResponse {
+    community_id: string;
+    invite_code: string;
+}
+
 //Paginated community directory
 export interface PaginatedCommunitiesResponse {
     items: Community[];

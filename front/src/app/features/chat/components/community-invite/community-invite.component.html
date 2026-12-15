@@ -1,0 +1,40 @@
+<button
+        class="invite-toggle"
+        (click)="expanded.set(!expanded()); copyMessage.set('')">
+    Invite members
+</button>
+
+@if (expanded()) {
+    <div class="invite-panel">
+
+        <h3>Invitation code</h3>
+
+        @if (inviteCode()) {
+            <div class="invite-code">
+                {{ inviteCode() }}
+            </div>
+
+            <button class="copy-button" (click)="copyInvite()">
+                {{ copyMessage() || 'Copy code' }}
+            </button>
+        } @else {
+            <p>No invitation code generated.</p>
+        }
+
+        <button
+                class="generate-button"
+                [disabled]="generating()"
+                (click)="regenerate()">
+            {{ generating() ? 'Generating...' : inviteCode() ? 'Regenerate code' : 'Generate code' }}
+        </button>
+
+        @if (inviteCode()) {
+            <p class="notice">Regenerating will invalidate the previous code.</p>
+        }
+
+        @if (error()) {
+            <p class="error">{{ error() }}</p>
+        }
+
+    </div>
+}

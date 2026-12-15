@@ -20,6 +20,14 @@
     +
 </button>
 
+<!--Join community button-->
+<button
+        class="community-button join-button"
+        title="Join community"
+        (click)="joinOpen.set(true)">
+    →
+</button>
+
 <!--Community creation form-->
 @if (createOpen()) {
     <div class="modal-backdrop">
@@ -68,4 +76,40 @@
 
         </section>
     </div>
+    <!--Join community form-->
+    @if (joinOpen()) {
+        <div class="modal-backdrop">
+            <section class="modal" role="dialog" aria-modal="true" aria-label="Join community">
+                <h2>Join a community</h2>
+                <p>Enter an invitation code to join a community.</p>
+                <label for="invite-code">Invitation code</label>
+                <input
+                    #inviteCode
+                    id="invite-code"
+                    type="text"
+                    maxlength="8"
+                    placeholder="AB12CD34"
+                    autocomplete="off"
+                    [disabled]="joining()"
+                />
+                @if (joinError()) {
+                    <p class="creation-error">{{ joinError() }}</p>
+                }
+                <div class="modal-actions">
+                    <button
+                            class="cancel-button"
+                            [disabled]="joining()"
+                            (click)="joinOpen.set(false)">
+                        Cancel
+                    </button>
+                    <button
+                            class="confirm-button"
+                            [disabled]="joining()"
+                            (click)="submitInvitation(inviteCode.value)">
+                        {{ joining() ? 'Joining...' : 'Join' }}
+                    </button>
+                </div>
+            </section>
+        </div>
+    }
 }
