@@ -1,7 +1,6 @@
 @if (loading()) {
     <p>Loading messages...</p>
 } @else {
-
     @if (messages().length === 0) {
         <div class="empty-state">
             <h2>Welcome to #{{ channelName() }}</h2>
@@ -13,9 +12,9 @@
         <app-message-item
                 [message]="message"
                 [authorName]="getAuthorName(message.author_id)"
+                [avatarKey]="message.author_id === currentUserId() ? currentAvatarKey() : null"
                 [canDelete]="canDelete(message)"
                 (deleteRequested)="deleteRequested.emit($event)"
         />
     }
-
 }

@@ -77,6 +77,7 @@
                     [members]="members()"
                     [currentUserId]="authService.currentUser()?.id ?? null"
                     [currentUsername]="authService.currentUser()?.username ?? ''"
+                    [currentAvatarKey]="authService.currentUser()?.avatar_key ?? null"
                     [currentRole]="currentRole()"
                     [saving]="savingMember()"
                     [error]="memberError()"
@@ -86,12 +87,12 @@
                     [connected]="realtimeService.connected()"
             />
         }
-
         <app-user-panel
                 [username]="authService.currentUser()?.username ?? ''"
+                [avatarKey]="authService.currentUser()?.avatar_key ?? null"
+                [connected]="realtimeService.connected()"
                 (logoutRequested)="logout()"
         />
-
     </aside>
 
     <!--Main conversation-->
@@ -128,6 +129,7 @@
                     [loading]="loading()"
                     [currentUserId]="authService.currentUser()?.id ?? null"
                     [currentUsername]="authService.currentUser()?.username ?? ''"
+                    [currentAvatarKey]="authService.currentUser()?.avatar_key ?? null"
                     [canModerate]="canModerate()"
                     (deleteRequested)="deleteMessage($event)"
             />

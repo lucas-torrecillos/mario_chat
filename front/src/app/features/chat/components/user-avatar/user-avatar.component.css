@@ -1,0 +1,24 @@
+/* Avatar container */
+:host {
+    display: grid;
+    place-items: center;
+    width: var(--avatar-size, 40px);
+    height: var(--avatar-size, 40px);
+    border-radius: 50%;
+    background: var(--mario-red);
+    overflow: hidden;
+    flex-shrink: 0;
+    font-weight: bold;
+}
+
+/* Avatar image */
+img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Default avatar initial */
+span {
+    color: white;
+}

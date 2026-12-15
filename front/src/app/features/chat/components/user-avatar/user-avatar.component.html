@@ -1,0 +1,8 @@
+@if (avatarKey(); as key) {
+    <img
+            [src]="getAvatar(key).src"
+            [alt]="username() + ' avatar'"
+    />
+} @else {
+    <span>{{ username().charAt(0).toUpperCase() }}</span>
+}

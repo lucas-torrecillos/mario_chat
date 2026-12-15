@@ -38,7 +38,6 @@ import {MemberListComponent} from "./components/member-list/member-list.componen
         CommunitySettingsComponent,
         ChannelSettingsComponent,
         MemberListComponent,
-
     ],
     templateUrl: './chat.component.html',
     styleUrl: './chat.component.css',
@@ -151,7 +150,7 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Community member presence
     readonly presences = signal<Record<string, PresenceStatus>>({});
-
+    
 
     ngOnInit(): void {
         //Listen for realtime events
