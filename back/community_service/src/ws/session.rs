@@ -62,8 +62,6 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
     let mut heartbeat_ticker = interval(Duration::from_secs(HEARTBEAT_TIMEOUT_SECS));
     heartbeat_ticker.tick().await; // consomme le tick immédiat
 
-    let jwt_validator = load_jwt_validator();
-
     loop {
         tokio::select! {
             // Timeout si aucun message / heartbeat reçu dans le délai imparti
@@ -88,7 +86,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                 let _ = tx.try_send(ServerMessage::HeartbeatAck);
                             }
                             Ok(ClientMessage::Identify { token }) => {
-                                match &jwt_validator {
+                                match state.jwt_validator.as_deref() {
                                     Some(validator) => match validator.validate(token.trim()) {
                                         Ok(claims) => {
                                             let user_id = claims.sub;
@@ -172,7 +170,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             Ok(ClientMessage::Unsubscribe { channel_id }) => {
                                 state.hub.unsubscribe(session_id, channel_id);
                             }
-                           Ok(ClientMessage::TypingStart { channel_id }) => {
+                            Ok(ClientMessage::TypingStart { channel_id }) => {
                                 let Some(user_id) = current_user_id else {
                                     let _ = tx.try_send(ServerMessage::Error {
                                         message: "Authentification requise avant TypingStart".to_string(),
@@ -263,7 +261,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
     tracing::info!(%session_id, ?current_user_id, "Session WebSocket nettoyée");
 }
 
-fn load_jwt_validator() -> Option<JwtValidator> {
+pub fn load_jwt_validator() -> Option<JwtValidator> {
     let public_key_pem = std::env::var("JWT_PUBLIC_KEY_PEM")
         .ok()
         .filter(|s| !s.trim().is_empty())

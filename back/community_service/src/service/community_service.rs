@@ -55,14 +55,13 @@ async fn to_response(
     allow_invite_code: bool,
 ) -> Result<CommunityResponse, AppError> {
     let mut response: CommunityResponse = row.clone().into();
-    response.invite_code = None;
 
-    if allow_invite_code && !row.is_public {
+    let role: Option<CommunityRole> = if allow_invite_code && !row.is_public {
         if let Some(uid) = requester_id {
-            let is_privileged = if row.owner_id == uid {
-                true
+            if row.owner_id == uid {
+                Some(CommunityRole::Owner)
             } else {
-                let role: Option<CommunityRole> = sqlx::query_scalar(
+                sqlx::query_scalar(
                     r#"
                     SELECT role
                     FROM community_members
@@ -72,16 +71,23 @@ async fn to_response(
                 .bind(row.id)
                 .bind(uid)
                 .fetch_optional(pool)
-                .await?;
-
-                matches!(role, Some(CommunityRole::Owner) | Some(CommunityRole::Moderator))
-            };
-
-            if is_privileged {
-                response.invite_code = row.invite_code;
+                .await?
             }
+        } else {
+            None
         }
-    }
+    } else {
+        None
+    };
+
+    response.invite_code = resolve_invite_code(
+        row.is_public,
+        row.owner_id,
+        requester_id,
+        role,
+        allow_invite_code,
+        row.invite_code,
+    );
 
     Ok(response)
 }
@@ -123,11 +129,28 @@ pub async fn list_user_communities(
     pool: &PgPool,
     user_id: Uuid,
 ) -> Result<Vec<CommunityResponse>, AppError> {
-    let rows = community_repo::list_user_communities(pool, user_id).await?;
+    let rows = community_repo::list_user_communities_with_role(pool, user_id).await?;
     let mut items = Vec::with_capacity(rows.len());
+
     for row in rows {
-        items.push(to_response(pool, row, Some(user_id), false).await?);
+        let role = row.role;
+        let base_row = CommunityRow {
+            id: row.id,
+            name: row.name,
+            description: row.description,
+            icon_key: row.icon_key,
+            is_public: row.is_public,
+            invite_code: row.invite_code,
+            owner_id: row.owner_id,
+            member_count: row.member_count,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        };
+        let mut resp = to_response(pool, base_row, Some(user_id), false).await?;
+        resp.role = Some(role);
+        items.push(resp);
     }
+
     Ok(items)
 }
 
@@ -201,4 +224,115 @@ pub async fn delete(pool: &PgPool, community_id: Uuid, actor_id: Uuid) -> Result
     }
 
     community_repo::soft_delete_community(pool, community_id).await
+}
+pub(crate) fn resolve_invite_code(
+    is_public: bool,
+    owner_id: Uuid,
+    requester_id: Option<Uuid>,
+    member_role: Option<CommunityRole>,
+    allow_invite_code: bool,
+    raw_invite_code: Option<String>,
+) -> Option<String> {
+    if !allow_invite_code || is_public {
+        return None;
+    }
+
+    let uid = requester_id?;
+    let is_privileged = owner_id == uid
+        || matches!(
+            member_role,
+            Some(CommunityRole::Owner) | Some(CommunityRole::Moderator)
+        );
+
+    if is_privileged {
+        raw_invite_code
+    } else {
+        None
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::resolve_invite_code;
+    use crate::model::CommunityRole;
+    use uuid::Uuid;
+
+    #[test]
+    fn hides_invite_code_for_public_communities_even_for_owner() {
+        let owner_id = Uuid::new_v4();
+        let code = resolve_invite_code(
+            true,
+            owner_id,
+            Some(owner_id),
+            Some(CommunityRole::Owner),
+            true,
+            Some("PUBCODE1".to_string()),
+        );
+        assert_eq!(code, None);
+    }
+
+    #[test]
+    fn hides_invite_code_when_not_allowed_such_as_lists() {
+        let owner_id = Uuid::new_v4();
+        let code = resolve_invite_code(
+            false,
+            owner_id,
+            Some(owner_id),
+            Some(CommunityRole::Owner),
+            false,
+            Some("PRVCODE1".to_string()),
+        );
+        assert_eq!(code, None);
+    }
+
+    #[test]
+    fn exposes_invite_code_to_owner_and_moderator_on_private_community() {
+        let owner_id = Uuid::new_v4();
+        let mod_id = Uuid::new_v4();
+
+        let owner_code = resolve_invite_code(
+            false,
+            owner_id,
+            Some(owner_id),
+            Some(CommunityRole::Owner),
+            true,
+            Some("PRVCODE1".to_string()),
+        );
+        assert_eq!(owner_code.as_deref(), Some("PRVCODE1"));
+
+        let mod_code = resolve_invite_code(
+            false,
+            owner_id,
+            Some(mod_id),
+            Some(CommunityRole::Moderator),
+            true,
+            Some("PRVCODE1".to_string()),
+        );
+        assert_eq!(mod_code.as_deref(), Some("PRVCODE1"));
+    }
+
+    #[test]
+    fn hides_invite_code_from_regular_member_or_anonymous() {
+        let owner_id = Uuid::new_v4();
+        let member_id = Uuid::new_v4();
+
+        let member_code = resolve_invite_code(
+            false,
+            owner_id,
+            Some(member_id),
+            Some(CommunityRole::Member),
+            true,
+            Some("PRVCODE1".to_string()),
+        );
+        assert_eq!(member_code, None);
+
+        let anon_code = resolve_invite_code(
+            false,
+            owner_id,
+            None,
+            None,
+            true,
+            Some("PRVCODE1".to_string()),
+        );
+        assert_eq!(anon_code, None);
+    }
 }

@@ -174,3 +174,20 @@ pub async fn serve_grpc(addr: SocketAddr, state: AppState) -> Result<(), tonic::
         .serve(addr)
         .await
 }
+#[cfg(test)]
+mod tests {
+    use super::constant_time_eq;
+
+    #[test]
+    fn constant_time_eq_matches_identical_slices() {
+        assert!(constant_time_eq(b"secret-token-123", b"secret-token-123"));
+        assert!(constant_time_eq(b"", b""));
+    }
+
+    #[test]
+    fn constant_time_eq_rejects_different_or_different_length_slices() {
+        assert!(!constant_time_eq(b"secret-token-123", b"secret-token-124"));
+        assert!(!constant_time_eq(b"secret-token-123", b"secret-token-12"));
+        assert!(!constant_time_eq(b"abc", b""));
+    }
+}

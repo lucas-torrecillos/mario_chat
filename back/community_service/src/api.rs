@@ -1,7 +1,7 @@
 pub mod communities;
 
 use axum::body::Body;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::{Request, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::Response;
@@ -9,12 +9,18 @@ use axum::routing::get;
 use axum::Router;
 
 
+use axum::Json;
+use serde::Serialize;
+use uuid::Uuid;
 use crate::error::AppError;
 use crate::state::AppState;
 
 pub fn create_router(state: AppState) -> Router {
     let internal_routes = Router::new()
-        // Ajoute ici tes handlers /internal/* (ex. .route("/internal/channels/{id}/permissions/{user_id}", get(...)))
+        .route(
+            "/internal/communities/{community_id}/members/{user_id}",
+            get(internal_check_membership),
+        )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             require_internal_token,
@@ -92,4 +98,34 @@ pub async fn require_internal_token(
     }
 
     Ok(next.run(req).await)
+}
+#[derive(Serialize)]
+struct InternalMembershipResponse {
+    is_member: bool,
+    role: Option<crate::model::CommunityRole>,
+}
+
+async fn internal_check_membership(
+    State(state): State<AppState>,
+    Path((community_id, user_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<InternalMembershipResponse>, AppError> {
+    let role: Option<crate::model::CommunityRole> = sqlx::query_scalar(
+        r#"
+        SELECT cm.role
+        FROM community_members cm
+        INNER JOIN communities c ON c.id = cm.community_id
+        WHERE cm.community_id = $1
+          AND cm.user_id = $2
+          AND c.deleted_at IS NULL
+        "#,
+    )
+    .bind(community_id)
+    .bind(user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+
+    Ok(Json(InternalMembershipResponse {
+        is_member: role.is_some(),
+        role,
+    }))
 }

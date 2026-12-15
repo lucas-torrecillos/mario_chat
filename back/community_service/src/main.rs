@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::sync::Arc;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -26,6 +27,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let hub = ConnectionHub::new();
     let presence = PresenceManager::new(&redis_url).await?;
     let pubsub = PubSubBus::new(&redis_url).await?;
+    let jwt_validator = community_service::ws::session::load_jwt_validator().map(Arc::new);
 
     tokio::spawn(run_pubsub_listener(redis_url.clone(), hub.clone()));
 
@@ -36,6 +38,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         hub,
         presence,
         pubsub,
+        jwt_validator,
     };
 
     let grpc_addr: SocketAddr = std::env::var("GRPC_ADDR")
@@ -58,8 +61,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn shutdown_signal() {
-    let _ = tokio::signal::ctrl_c().await;
-    tracing::info!("Shutdown signal received");
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut sig) => {
+                let _ = sig.recv().await;
+            }
+            Err(err) => {
+                tracing::warn!(?err, "Impossible d'enregistrer le gestionnaire SIGTERM");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => tracing::info!("SIGINT / Ctrl+C received, starting graceful shutdown"),
+        _ = terminate => tracing::info!("SIGTERM received, starting graceful shutdown"),
+    }
 }
 
 fn init_realtime_telemetry() -> Option<TelemetryGuard> {
