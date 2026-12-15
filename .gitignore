@@ -2,7 +2,9 @@
 /.env
 /.env.*
 /back/.env
-/.env.example
+!/.env.example
+/secrets/
+*.pem
 
 # Rust Targets
 /back/target/
