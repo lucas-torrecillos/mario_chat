@@ -31,15 +31,6 @@ Cette documentation décrit l'état **réel de la branche `main`** du dépôt `p
 - **Temps réel** : `chat_service` publie via gRPC vers `community_service`, qui diffuse par Redis Pub/Sub vers les sessions WebSocket locales abonnées à un salon.
 - **Niveau de maturité** : le parcours nominal fonctionne, mais les tests sont très limités (6 tests unitaires Rust, 1 spec front générée et probablement obsolète), l'observabilité est partielle, et plusieurs contrats/documentations sont incohérents. Voir [`plans/ecarts-documentation-et-dette.md`](plans/ecarts-documentation-et-dette.md).
 
-## Branches et statut
-
-| Branche | Statut | Remarque |
-|---|---|---|
-| `main` | Référence | Documentation produite à partir de cette branche |
-| `objectif` (`2d9de3b`) | Non fusionnée | Branche « cible » avec un README complet, un script E2E, un script de génération de clés et des choix de contrats différents. Inventoriée dans [`plans/fonctionnalites-non-developpees.md`](plans/fonctionnalites-non-developpees.md). |
-| `local/integration-test` | Ancienne branche d'intégration | Ne contient pas de fonctionnalité nouvelle par rapport à `main` ; ne pas utiliser comme référence. |
-| `origin/feat/ia1-infra-setup` | Intégrée à `main` | Infrastructure Traefik/Postgres/Compose reprise dans `main`. |
-
 ## Conventions de statut utilisées
 
 - **Implémenté (`main`)** : comportement vérifié dans le code de `main`.
