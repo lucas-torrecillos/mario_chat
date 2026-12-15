@@ -1,43 +1,43 @@
-# ADR-004 — Passerelle unique Traefik
+# ADR-004 — Single Traefik gateway
 
-- **Statut** : Accepté (rétro-documenté depuis `main`)
-- **Date** : 2026-12-15
+- **Status**: Accepted (retrospectively documented from `main`)
+- **Date**: 2026-12-15
 
-## Contexte
+## Context
 
-L'application expose plusieurs services HTTP, un endpoint WebSocket et une SPA Angular. Le navigateur ne doit connaître qu'une seule origine (`http://localhost:8080` en local) pour éviter les problèmes de CORS et masquer la topologie interne. Il faut aussi router les requêtes `/api/channels/{id}/messages*` vers `chat_service` sans capturer les autres routes `/api/channels/*` destinées à `community_service`.
+The application exposes several HTTP services, a WebSocket endpoint and an Angular SPA. The browser should know only one origin (`http://localhost:8080` locally) to avoid CORS issues and hide internal topology. Requests to `/api/channels/{id}/messages*` must reach `chat_service` without capturing other `/api/channels/*` routes belonging to `community_service`.
 
-## Décision
+## Decision
 
-- Déployer **Traefik v3.2** comme unique passerelle HTTP sur l'entrypoint `web` (:80 conteneur, publié sur `8080`).
-- Configurer les routers dans un **fichier dynamique** (`infrastructure/traefik/dynamic/routes.yaml`) lu par le provider `file` :
-  - `auth-api` (priorité 100) : `/api/auth` ou `/api/users/` → `auth_service:8081`, middleware `stripPrefix /api` ;
-  - `chat-messages-api` (priorité **200**) : regex `^/api/channels/[^/]+/(messages|read-state|unread-count)(/|$)` → `chat_service:8083`, `stripPrefix /api` ;
-  - `community-api` (priorité 100) : `/api/communities`, `/api/channels`, `/api/invites` → `community_service:8082`, `stripPrefix /api` ;
-  - `community-ws` (priorité 150) : `/ws` → `community_service:8082`, **sans** `stripPrefix` ;
-  - `frontend` (priorité 1) : `/` → `frontend:80`, sans middleware.
-- Router la SPA par nginx avec repli `try_files $uri $uri/ /index.html`.
-- Laisser le dashboard Traefik activé (`api.dashboard: true`, `api.insecure: true`) et publié sur `8090` via `TRAEFIK_DASHBOARD_PORT` sur `main`.
+- Deploy **Traefik v3.2** as the single HTTP gateway on the `web` entrypoint (container :80, published on `8080`).
+- Configure routers in a **dynamic file** (`infrastructure/traefik/dynamic/routes.yaml`) read by the `file` provider:
+  - `auth-api` (priority 100): `/api/auth` or `/api/users/` → `auth_service:8081`, middleware `stripPrefix /api`;
+  - `chat-messages-api` (priority **200**): regex `^/api/channels/[^/]+/(messages|read-state|unread-count)(/|$)` → `chat_service:8083`, `stripPrefix /api`;
+  - `community-api` (priority 100): `/api/communities`, `/api/channels`, `/api/invites` → `community_service:8082`, `stripPrefix /api`;
+  - `community-ws` (priority 150): `/ws` → `community_service:8082`, **without** `stripPrefix`;
+  - `frontend` (priority 1): `/` → `frontend:80`, no middleware.
+- Serve the SPA via nginx with fallback `try_files $uri $uri/ /index.html`.
+- Enable the Traefik dashboard (`api.dashboard: true`, `api.insecure: true`) and publish it on `8090` through `TRAEFIK_DASHBOARD_PORT` on `main`.
 
-## Alternatives envisagées
+## Alternatives Considered
 
-- **nginx comme reverse proxy unique** : déjà utilisé pour la SPA, mais la configuration dynamique et les métriques sont moins riches ; Traefik a été retenu pour l'intégration Docker et le tableau de bord.
-- **Routage par labels Docker** : plus idiomatique Traefik, mais le fichier YAML dynamique a été préféré pour la lisibilité et la revue.
-- **Une seule route `/api` vers un agrégateur** : ajoute un composant et un point de défaillance inutiles.
-- **Exposer chaque service directement** : problèmes CORS, URL multiples côté front et surface d'attaque accrue.
+- **nginx as sole reverse proxy**: already serves the SPA, but offers less rich dynamic configuration and metrics; Traefik was chosen for Docker integration and its dashboard.
+- **Docker-label routing**: more idiomatic Traefik, but dynamic YAML was preferred for readability and review.
+- **Single `/api` route to an aggregator**: adds an unnecessary component and failure point.
+- **Direct exposure of each service**: CORS issues, multiple frontend URLs and a larger attack surface.
 
-## Conséquences
+## Consequences
 
-### Positives
+### Positive
 
-- Une seule origine publique ; le frontend utilise des URL relatives `/api` et l'origine courante pour `/ws`.
-- La priorité 200 permet de séparer proprement les routes chat et communauté, toutes deux sous `/api/channels`.
-- Le préfixe `/api` est retiré pour les services, qui restent utilisables en direct sur leurs routes natives.
+- One public origin; the frontend uses relative `/api` URLs and the current origin for `/ws`.
+- Priority 200 cleanly separates chat and community routes that both use `/api/channels`.
+- `/api` is stripped before forwarding, allowing direct use of native service routes.
 
-### Négatives / risques
+### Negative / Risks
 
-- **Dashboard non protégé sur `main`** : `api.insecure: true` et port `8090` exposé sur l'hôte, sans authentification. `objectif` corrige avec `api.insecure: false` et un router `Host(dashboard.localhost)` + `basicAuth` (`users.htpasswd`).
-- **Règle `auth-api` sensible au slash final** : `PathPrefix(/api/users/)` ne matche pas `/api/users` (sans slash). Les routes actuelles `/users/me` et `/users/{uuid}` passent, mais une future route `/api/users` serait mal routée.
-- **Routage chat par regex fragile** : toute nouvelle route de `chat_service` doit être ajoutée à la regex et au routeur de priorité 200, sinon elle tombe vers `community_service`.
-- **Aucun TLS** ni redirection HTTPS dans la configuration locale ; à ajouter pour un déploiement réel.
-- `objectif` restreint aussi l'exposition réseau (seule la passerelle est publiée ; Postgres/Redis sur `127.0.0.1` ; services non publiés), ce qui n'est pas le cas sur `main`.
+- **Unprotected dashboard on `main`**: `api.insecure: true` and host port `8090` exposed without authentication. `objectif` uses `api.insecure: false` and a `Host(dashboard.localhost)` router with `basicAuth` (`users.htpasswd`).
+- **Trailing-slash-sensitive `auth-api` rule**: `PathPrefix(/api/users/)` does not match `/api/users` without a slash. Current `/users/me` and `/users/{uuid}` routes work, but a future `/api/users` route would be misrouted.
+- **Fragile chat regex**: any new `chat_service` route must be added to the regex and priority-200 router, or it falls through to `community_service`.
+- No TLS or HTTPS redirection in local configuration; required for a real deployment.
+- `objectif` also restricts network exposure (only the gateway published, PostgreSQL/Redis bound to `127.0.0.1`, service ports unpublished), unlike `main`.

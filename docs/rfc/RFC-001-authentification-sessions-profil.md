@@ -1,82 +1,82 @@
-# RFC-001 — Authentification, sessions et profil
+# RFC-001 — Authentication, sessions and profiles
 
-- **Statut** : Accepted (rétro-documentation de `main` + propositions de convergence)
-- **Date** : 2026-12-15
-- **Périmètre** : `auth_service`, `shared/auth`, `front` (stockage des jetons, guard, intercepteur)
+- **Status**: Accepted (retrospective documentation of `main` and convergence proposals)
+- **Date**: 2026-12-15
+- **Scope**: `auth_service`, `shared/auth`, `front` (token storage, guard, interceptor)
 
-## Résumé
+## Summary
 
-Ce RFC fixe le comportement attendu du service d'identité et liste les écarts constatés sur `main` par rapport aux objectifs de sécurité. Il couvre : inscription, connexion, émission et rotation des jetons, déconnexion, profil et contrôle d'accès côté client.
+This RFC defines the identity service's expected behavior and gaps between `main` and its security objectives: registration, login, token issuance and rotation, logout, profiles and client-side access control.
 
-## État implémenté sur `main`
+## Implemented State on `main`
 
 ### Endpoints (`auth_service`)
 
-| Méthode | Route | Auth | Réponse |
+| Method | Route | Auth | Response |
 |---|---|---|---|
-| `GET` | `/health` | non | `200 {"status":"ok","service":"auth_service"}` |
-| `POST` | `/auth/register` | non | `201` + `AuthTokensResponse` (session ouverte immédiatement) |
-| `POST` | `/auth/login` | non | `200 AuthResponse` |
-| `POST` | `/auth/refresh` | non | `200 AuthResponse` |
-| `POST` | `/auth/logout` | non | `204`, corps JSON obligatoire (`{}` ou `{"refresh_token":"..."}`) |
+| `GET` | `/health` | No | `200 {"status":"ok","service":"auth_service"}` |
+| `POST` | `/auth/register` | No | `201` + `AuthTokensResponse` (immediate session) |
+| `POST` | `/auth/login` | No | `200 AuthResponse` |
+| `POST` | `/auth/refresh` | No | `200 AuthResponse` |
+| `POST` | `/auth/logout` | No | `204`, JSON body required (`{}` or `{"refresh_token":"..."}`) |
 | `GET` | `/users/me` | Bearer | `200 PublicUser` |
 | `PATCH` | `/users/me` | Bearer | `200 PublicUser` |
 | `GET` | `/users/{user_id}` | Bearer | `200 PublicProfile {id, username, avatar_key}` |
 
-Détail des DTO et validations : voir [`../specifications/auth-service.md`](../specifications/auth-service.md).
+See [auth-service specification](../specifications/auth-service.md) for DTOs and validation.
 
-### Décisions de conception appliquées
+### Applied Design Decisions
 
-- Mots de passe hachés avec **Argon2id** (sel aléatoire, format PHC).
-- Access token **JWT RS256**, claims `sub`, `username`, `iss`, `aud`, `iat`, `exp`, durée `ACCESS_TOKEN_TTL_SECS` (900 s par défaut), `iss` par défaut `mario-chat-auth`, `aud` par défaut `mario-chat-services`.
-- Refresh token opaque de 32 octets hexadécimaux, stocké **haché en SHA-256** dans `refresh_tokens.token_hash`, durée `REFRESH_TOKEN_TTL_DAYS` (7 jours), rotation à chaque `refresh`.
-- Rate limiting login dans Redis : clé `auth:login_attempts:{email}`, max 5 tentatives sur 300 s, fail-open en cas d'erreur Redis.
-- Validation centralisée des jetons dans `shared/auth` (`JwtValidator`).
-- Frontend : jetons stockés dans `localStorage`, intercepteur qui rafraîchit sur 401 (file d'attente unique), guard sur `/chat` et `/profile`.
+- Passwords hashed with **Argon2id** (random salt, PHC format).
+- **RS256 JWT** access token with `sub`, `username`, `iss`, `aud`, `iat`, `exp`; `ACCESS_TOKEN_TTL_SECS` defaults to 900 s, issuer `mario-chat-auth`, audience `mario-chat-services`.
+- Opaque 32-byte hexadecimal refresh token, stored as **SHA-256 hash** in `refresh_tokens.token_hash`, `REFRESH_TOKEN_TTL_DAYS` defaults to seven days, rotation on each refresh.
+- Redis login rate limiting: `auth:login_attempts:{email}`, five attempts per 300 s, fail-open on Redis errors.
+- Centralized `JwtValidator` in `shared/auth`.
+- Frontend tokens in `localStorage`, interceptor refreshes on 401 (single queue), guard on `/chat` and `/profile`.
 
-### Validations
+### Validation
 
-| Champ | Règle |
+| Field | Rule |
 |---|---|
-| `email` | trim + minuscules, contient `@` et `.`, longueur ≤ 255 octets, unicité |
-| `username` | trim, 3..50 octets, unicité (aucune restriction de caractères ni normalisation Unicode) |
-| `password` | 8..128 octets |
-| `avatar_key` | trim, valeur par défaut `mario_default` à l'inscription ; non validée contre la liste `AVATAR_OPTIONS` du frontend (seule la longueur 1..100 est contrôlée au `PATCH`) |
-| `PATCH /users/me` | tous les champs optionnels ; si aucun fourni, l'utilisateur est renvoyé sans modification ; `username` revalidé 3..50, `avatar_key` trim 1..100 |
+| `email` | Trim, lowercase, contains `@` and `.`, at most 255 bytes, unique |
+| `username` | Trim, 3..50 bytes, unique; no character restrictions or Unicode normalization |
+| `password` | 8..128 bytes |
+| `avatar_key` | Trim; defaults to `mario_default` at registration; not validated against frontend `AVATAR_OPTIONS` (only length 1..100 on PATCH) |
+| `PATCH /users/me` | All fields optional; no fields returns unchanged user; username revalidated 3..50, avatar key trimmed 1..100 |
 
-## Écarts et limites constatés
+## Gaps and Limitations
 
-1. **README `back/auth_service/README.md` faux** : il annonce des cookies, `avatar_url`, `custom_status`, la variable `SERVER_PORT`, des clés privées RSA lues dans un fichier et un refresh token « non rotatif » ou stocké en clair ; `main` utilise un corps JSON, `avatar_key`, `AUTH_HTTP_ADDR`, `JWT_PRIVATE_KEY_PEM` et la rotation.
-2. **Refresh non atomique** : `find_valid_refresh_token` puis `revoke_refresh_token_by_id` ne sont pas protégés par une transaction/verrou ; deux requêtes concurrentes peuvent révoquer puis renouveler avec le même jeton. Aucune détection de réutilisation (révocation de famille) n'existe.
-3. **Logout fragile** : `POST /auth/logout` exige un corps JSON décodable ; un appel sans `Content-Type: application/json` ou sans corps échoue. Un jeton absent du corps ne révoque rien (`204` tout de même).
-4. **Pas de rate limiting** sur `register` ni `refresh` ; clé de login basée sur l'email fourni, donc un attaquant peut verrouiller un compte ou contourner en variant la casse si la normalisation n'est pas appliquée partout.
-5. **Aucune révocation des access tokens** : après logout, l'access token reste valide jusqu'à son `exp`.
-6. **Code mort ES256** : le repli de génération de jeton (`from_ec_pem`/`ES256`) est incohérent avec la validation RS256 et n'est jamais atteint.
-7. **Validateur JWT dans `community_service`** : le validateur réellement utilisé (HTTP + WS) est construit par `ws::session::load_jwt_validator` avec des défauts `auth_service` / `mario_chat` et un repli fichier `JWT_PUBLIC_KEY_PATH`, contrairement aux défauts `mario-chat-auth` / `mario-chat-services` de `Config`. Voir [`../architecture/temps-reel.md`](../architecture/temps-reel.md).
-8. **Configuration** : `AUTH_HTTP_ADDR` par défaut `0.0.0.0:8080` alors que Compose positionne `8081` ; `AUTH_GRPC_ADDR` existe mais aucun serveur gRPC n'est démarré ; `.env.example` a `JWT_AUDIENCE=mario-chat` et `INTERNAL_SERVICE_TOKEN=` vide.
-9. **Télémétrie absente** : `auth_service` n'initialise pas `shared/telemetry` et n'a pas de shutdown gracieux ni de probe `/ready`.
-10. **Profil en lecture seule sur `main`** : le frontend affiche les informations du compte mais n'expose pas de formulaire d'édition alors que `PATCH /users/me` existe.
-11. **Frontend** : pas de renouvellement proactif (uniquement sur 401) ; en cas d'échec du refresh la session est effacée sans notification ; pas de gestion multi-onglets.
-12. **Validation partielle** : les longueurs sont comptées en octets (`len()`) et non en caractères ; `username` accepte tout caractère (espaces internes, emojis, caractères de contrôle) et n'est pas normalisé Unicode/casse ; à l'inscription `avatar_key` n'est pas vérifiée contre `AVATAR_OPTIONS` (le frontend retombe sur l'avatar par défaut seulement à l'affichage).
+1. **Incorrect `back/auth_service/README.md`**: claims cookies, `avatar_url`, `custom_status`, `SERVER_PORT`, RSA private keys read from files and a non-rotating or plaintext refresh token. `main` uses JSON bodies, `avatar_key`, `AUTH_HTTP_ADDR`, `JWT_PRIVATE_KEY_PEM` and rotation.
+2. **Non-atomic refresh**: `find_valid_refresh_token` and `revoke_refresh_token_by_id` lack a transaction/lock; concurrent requests can both renew the same token. No reuse detection or family revocation.
+3. **Fragile logout**: `/auth/logout` requires a decodable JSON body and content type. Missing token revokes nothing but still returns `204`.
+4. **No register/refresh rate limiting**; email-based login keys may enable account lockout or case-based bypass where normalization is inconsistent.
+5. **No access token revocation**: access tokens remain valid until `exp` after logout.
+6. **Dead ES256 code**: generation fallback `from_ec_pem`/`ES256` conflicts with RS256 validation and is unreachable.
+7. **Community JWT validator**: actual HTTP/WS validator built by `ws::session::load_jwt_validator` defaults to `auth_service` / `mario_chat` and falls back to `JWT_PUBLIC_KEY_PATH`, unlike `Config` defaults `mario-chat-auth` / `mario-chat-services`. See [real-time architecture](../architecture/temps-reel.md).
+8. **Configuration**: `AUTH_HTTP_ADDR` defaults to `0.0.0.0:8080` but Compose sets `8081`; `AUTH_GRPC_ADDR` exists without a running gRPC server; `.env.example` contains `JWT_AUDIENCE=mario-chat` and empty `INTERNAL_SERVICE_TOKEN=`.
+9. **No telemetry**: `auth_service` does not initialize `shared/telemetry`, gracefully shut down or expose `/ready`.
+10. **Read-only profile on `main`**: frontend displays account information but does not expose an edit form despite `PATCH /users/me`.
+11. **Frontend**: no proactive renewal, only on 401; refresh failure clears session without notice; no multi-tab management.
+12. **Partial validation**: lengths counted in bytes (`len()`); usernames allow spaces, emoji and control characters without Unicode/case normalization; registration avatar not checked against `AVATAR_OPTIONS` (frontend fallback only when displaying).
 
-## Proposition de convergence
+## Convergence Proposal
 
-1. **Transaction de rotation** : dans une transaction SQL, `SELECT ... FOR UPDATE` sur le jeton, vérifier `revoked_at IS NULL AND expires_at > NOW()`, marquer révoqué puis insérer le nouveau jeton. Ajouter `replaced_by` / `family_id` et, en cas de réutilisation d'un jeton déjà révoqué, révoquer toute la famille (détection de vol).
-2. **Logout** : rendre le corps optionnel (`Option<Json<LogoutRequest>>`), révoquer tous les jetons de la session/famille fournie, sinon répondre `400` explicite ; côté frontend, envoyer systématiquement le refresh token.
-3. **Rate limiting** : ajouter des limites sur `register` (par IP) et `refresh` (par jeton/IP), normaliser l'email avant la clé Redis, passer en échec fermé configurable.
-4. **Nettoyage** : supprimer le repli ES256, harmoniser `AUTH_HTTP_ADDR` (8081 partout), supprimer `AUTH_GRPC_ADDR` s'il reste inutilisé, initialiser `shared/telemetry`, ajouter `GET /ready` (vérifie PostgreSQL + Redis) et un arrêt gracieux.
-5. **Validation** : restreindre les caractères autorisés pour `username` (par ex. `^[a-zA-Z0-9_-]{3,50}$`), valider `avatar_key` contre une liste partagée, compter les longueurs en caractères pour les messages utilisateur tout en conservant une borne en octets pour Argon2.
-6. **Frontend** : ajouter un formulaire d'édition de profil (`PATCH /users/me`), un rafraîchissement anticipé basé sur `exp`, et un traitement d'erreur utilisateur.
-7. **Documentation** : réécrire `back/auth_service/README.md` ou le remplacer par un renvoi vers cette documentation.
+1. Rotate within a SQL transaction: `SELECT ... FOR UPDATE`, verify `revoked_at IS NULL AND expires_at > NOW()`, revoke and insert replacement. Add `replaced_by` / `family_id`; reuse of a revoked token revokes its whole family.
+2. Make logout body optional (`Option<Json<LogoutRequest>>`), revoke supplied session/family tokens or return explicit `400`; frontend always sends refresh token.
+3. Rate-limit registration by IP and refresh by token/IP; normalize email before Redis keys and support configurable fail-closed behavior.
+4. Remove ES256 fallback, align `AUTH_HTTP_ADDR` (8081 everywhere), remove unused `AUTH_GRPC_ADDR`, initialize telemetry, add DB+Redis `/ready` and graceful shutdown.
+5. Restrict usernames (e.g. `^[a-zA-Z0-9_-]{3,50}$`), validate avatar against a shared list, count user-facing lengths in characters while keeping a byte bound for Argon2.
+6. Add profile edit form, proactive refresh based on `exp` and user-facing errors.
+7. Rewrite `back/auth_service/README.md` or link to this documentation.
 
-## Alternatives envisagées
+## Alternatives Considered
 
-- **Refresh token en cookie `HttpOnly` + CSRF token** : réduit l'exposition au XSS, mais demande une configuration CORS `credentials`, SameSite et une implémentation frontend dédiée.
-- **Sessions opaques** : révocation immédiate mais coût par requête et perte de la validation stateless RS256.
-- **Bibliothèque d'identity provider externe (Keycloak, Ory)** : fonctionnalités complètes, mais surdimensionné pour le projet et contraire à l'objectif pédagogique.
+- `HttpOnly` cookie refresh token + CSRF token: reduces XSS exposure, requires credentialed CORS, SameSite and dedicated frontend handling.
+- Opaque sessions: immediate revocation at per-request cost, losing stateless RS256 validation.
+- External identity provider (Keycloak, Ory): comprehensive but oversized for the educational objective.
 
-## Questions ouvertes
+## Open Questions
 
-- Faut-il conserver la compatibilité avec les jetons déjà émis lors du durcissement du refresh (fenêtre de transition) ?
-- Quel niveau de vérification d'email est attendu (aucun sur `main`) ?
-- Le profil doit-il permettre la suppression de compte, et avec quelles règles de rétention/anonymisation côté chat et communauté (pas de FK inter-bases) ?
+- Maintain compatibility with previously issued tokens during hardening?
+- What email verification level is required (none on `main`)?
+- Should users delete accounts, and how should chat/community retention or anonymization work without cross-database FKs?

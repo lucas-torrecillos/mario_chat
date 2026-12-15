@@ -1,92 +1,92 @@
-# RFC-002 — Communautés, rôles, salons et invitations
+# RFC-002 — Communities, roles, channels and invitations
 
-- **Statut** : Accepted (rétro-documentation de `main` + propositions de convergence)
-- **Date** : 2026-12-15
-- **Périmètre** : `community_service` (HTTP, permissions, invitations, presences), frontend espace de travail
+- **Status**: Accepted (retrospective documentation of `main` and convergence proposals)
+- **Date**: 2026-12-15
+- **Scope**: `community_service` (HTTP, permissions, invitations, presence), frontend workspace
 
-## Résumé
+## Summary
 
-`community_service` est le propriétaire des communautés, adhésions, rôles, salons et invitations. Ce RFC décrit le modèle et les règles réellement en vigueur sur `main`, puis les corrections proposées pour les incohérences fonctionnelles (annuaire, codes d'invitation, permissions internes).
+`community_service` owns communities, memberships, roles, channels and invitations. This RFC describes the model and rules on `main` and proposes fixes for directory, invitation-code and internal-permission inconsistencies.
 
-## Modèle et règles sur `main`
+## Model and Rules on `main`
 
-### Entités
+### Entities
 
-- **Communauté** : `name` (2..100 après trim), `description` (≤ 1000), `icon_key` (défaut `mushroom` ; borné 1..64 en base, mais non validé à l'écriture sur `main` ; `objectif` ajoute `validate_icon_key`), `is_public`, `invite_code` optionnel, `owner_id`, horodatages, suppression logique (`deleted_at`).
-- **Adhésion** (`community_members`) : `(community_id, user_id, role)` avec `role ∈ {owner, moderator, member}`, suppression physique au départ.
-- **Salon** (`channels`) : `name` (1..64, minuscules/chiffres/tirets), `channel_type ∈ {discussion, announcement}` (défaut `discussion`), `visibility ∈ {standard, moderator_only}` (défaut `standard`), `position` (défaut 0), suppression logique.
-- **Création** : transactionnelle — la communauté, l'adhésion `owner` et un salon `general` (`discussion`, `standard`, position 0) sont créés ensemble.
+- **Community**: `name` (2..100 after trim), `description` (≤ 1000), `icon_key` (default `mushroom`; database bounds 1..64, not validated on write on `main`; `objectif` adds `validate_icon_key`), `is_public`, optional `invite_code`, `owner_id`, timestamps, soft deletion (`deleted_at`).
+- **Membership** (`community_members`): `(community_id, user_id, role)` with `role ∈ {owner, moderator, member}`, hard deletion when leaving.
+- **Channel** (`channels`): `name` (1..64, lowercase/digits/hyphens), `channel_type ∈ {discussion, announcement}` (default `discussion`), `visibility ∈ {standard, moderator_only}` (default `standard`), `position` (default 0), soft deletion.
+- **Creation**: transactional creation of community, owner membership and `general` channel (`discussion`, `standard`, position 0).
 
-### Rôles et permissions
+### Roles and Permissions
 
-| Action | Owner | Moderator | Member | Non-membre |
+| Action | Owner | Moderator | Member | Non-member |
 |---|---|---|---|---|
-| Voir communauté publique | oui | oui | oui | oui (si authentifié, voir limites) |
-| Voir communauté privée | oui | oui | oui | non (sauf détail via invitation) |
-| Rejoindre publique | — | — | — | oui |
-| Rejoindre privée via code | — | — | — | oui avec code valide |
-| Modifier / supprimer communauté | oui | non | non | non |
-| Générer/régénérer invitation | oui | oui | non | non |
-| Changer un rôle (moderator/member) | oui | non | non | non |
-| Exclure un membre | oui (mod/member) | oui (member uniquement) | non | non |
-| Créer / modifier / supprimer salon | oui | oui | non | non |
-| Lire salon `standard` | oui | oui | oui | non |
-| Lire salon `moderator_only` | oui | oui | non | non |
-| Poster dans `discussion` | oui | oui | oui (si abonné) | non |
-| Poster dans `announcement` | oui | oui | non | non |
-| Modérer les messages | oui | oui | non | non |
+| View public community | Yes | Yes | Yes | Yes if authenticated, see limitations |
+| View private community | Yes | Yes | Yes | No, except invitation-based detail |
+| Join public community | — | — | — | Yes |
+| Join private by code | — | — | — | Yes with valid code |
+| Update/delete community | Yes | No | No | No |
+| Generate/regenerate invitation | Yes | Yes | No | No |
+| Change role (moderator/member) | Yes | No | No | No |
+| Kick member | Yes (mod/member) | Yes (member only) | No | No |
+| Create/update/delete channel | Yes | Yes | No | No |
+| Read `standard` channel | Yes | Yes | Yes | No |
+| Read `moderator_only` channel | Yes | Yes | No | No |
+| Post in `discussion` | Yes | Yes | Yes if subscribed | No |
+| Post in `announcement` | Yes | Yes | No | No |
+| Moderate messages | Yes | Yes | No | No |
 
-Les règles exactes de matrice sont dans [`../architecture/securite.md`](../architecture/securite.md) et les endpoints dans [`../specifications/community-service.md`](../specifications/community-service.md).
+See [security architecture](../architecture/securite.md) and [community-service specification](../specifications/community-service.md).
 
 ### Invitations
 
-- Une communauté privée reçoit un `invite_code` aléatoire à la création ; une communauté publique n'en a pas.
-- `POST /invites/{code}/join` ajoute l'utilisateur comme `member` (idempotent si déjà membre).
-- `GET` du détail d'une communauté privée par un owner/modérateur expose `invite_code` ; les listes l'omettent (`skip_serializing_if`).
-- `POST /communities/{id}/invite/regenerate` génère un nouveau code pour un owner **ou un modérateur** (un simple membre reçoit `403`).
+- Private communities receive a random `invite_code` at creation; public communities do not.
+- `POST /invites/{code}/join` adds a `member`, idempotent if already joined.
+- Detail GET for a private community exposes `invite_code` to owner/moderator; lists omit it (`skip_serializing_if`).
+- `POST /communities/{id}/invite/regenerate` generates a new code for owner **or moderator**; ordinary members receive `403`.
 
-### Réponses d'erreur
+### Error Responses
 
-Format **ProblemDetails** `{type, title, status, detail}` avec préfixe `https://mario-chat.local/errors/` (voir [`../specifications/community-service.md`](../specifications/community-service.md)).
+**ProblemDetails** `{type, title, status, detail}` with prefix `https://mario-chat.local/errors/`; see [specification](../specifications/community-service.md).
 
-### API interne
+### Internal API
 
-- `GET /internal/channels/{channel_id}/permissions/{user_id}` protégé par `x-internal-token` (comparaison à temps constant, jeton lu à chaque requête) ;
+- `GET /internal/channels/{channel_id}/permissions/{user_id}` protected by `x-internal-token` (constant-time comparison, token read per request).
 - `GET /internal/communities/{community_id}/members/{user_id}`.
 
-## Écarts et limites constatés
+## Gaps and Limitations
 
-1. **Annuaire « public » mais authentifié** : `GET /communities` exige un JWT (`AuthUser`), donc un utilisateur non connecté ne peut pas parcourir les communautés publiques. Le frontend ne montre l'annuaire qu'après connexion.
-2. **Frontend fusionne annuaire et adhésions** : le chat charge `/communities/me` et `/communities` puis fusionne, avec un signal `canJoin` et une gestion du 403 ; risque de doublons/incohérences de rôle. `objectif` expose `/communities/mine` (alias présent sur `main`) et un `WorkspaceComponent` dédié.
-3. **`invite_code` nullable côté front** : `main` omet le champ quand il est `None`, alors que le modèle TypeScript le déclare `string | null` ; le front doit tolérer l'absence.
-4. **Passage public → privé** : `PATCH` qui met `is_public=false` **ne génère pas** de code d'invitation, laissant une communauté privée sans code jusqu'à un appel manuel à `regenerate`.
-5. **Régénération sur publique** : `regenerate_invite` fonctionne aussi sur une communauté publique, ce qui crée un code inutile ; `objectif` la refuse (`Public communities do not use invite codes`).
-6. **Code visible dans les listes ?** Non : seules les réponses détail l'exposent ; le frontend qui n'ouvre pas le détail ne peut pas afficher le code.
-7. **`GET /communities/me` et `/communities/mine`** : alias conservés ; `role` est rempli dans les listes utilisateur.
-8. **Absence de pagination par défaut claire** : curseur `RFC3339|uuid`, limite 1..50 (défaut 20) sur les listes concernées ; le frontend charge sans paramètre explicite.
-9. **Suppression logique sans cascade inter-services** : supprimer une communauté/salon ne supprime pas les messages dans `messaging_db` ; ils deviennent inaccessibles via permissions mais restent stockés.
-10. **Endpoints internes exposés sur le port publié** : sur `main`, `community_service:8082` est publié sur l'hôte, donc `/internal/*` est joignable directement (protégé par le seul jeton interne).
-11. **Télémétrie et configuration** : endpoint OTLP nommé `OTLP_ENDPOINT` (≠ `chat_service`), aucun CORS appliqué côté `community_service` sur `main` (`CORS_ALLOWED_ORIGINS` ajouté sur `objectif`) ; `Config` ne lit que `HOST`, `PORT`, `DATABASE_URL`, `JWT_PUBLIC_KEY_PEM`, `JWT_ISSUER`, `JWT_AUDIENCE` (les autres variables sont lues ad hoc dans `main.rs`/middlewares) ; arrêt gracieux limité à SIGINT/SIGTERM.
-12. **Validation `icon_key` absente** : `CreateCommunityRequest.icon_key` et `UpdateCommunityRequest.icon_key` ne sont pas trimmés/bornés dans le service ; une valeur > 64 caractères échoue en erreur SQL `500` (contrainte base), une valeur vide est acceptée tant qu'elle tient dans la colonne. `objectif` ajoute une validation 1..64.
-13. **Tests** : seuls 4 tests unitaires sur `resolve_invite_code` couvrent le domaine ; aucune intégration HTTP/SQL.
+1. Public directory requires JWT (`AuthUser`), so unauthenticated users cannot browse public communities. Frontend displays directory after login.
+2. Frontend merges `/communities/me` and `/communities` using `canJoin` and 403 handling; duplicates/role inconsistencies are possible. `objectif` uses `/communities/mine` (alias on `main`) and dedicated `WorkspaceComponent`.
+3. `invite_code` is omitted when `None`, but TypeScript declares `string | null`; tolerate missing values.
+4. Public→private PATCH does **not** create an invitation code; manual regeneration is required.
+5. Regeneration is allowed for public communities; `objectif` rejects it (`Public communities do not use invite codes`).
+6. Codes are exposed only in detail responses, not lists; frontend must retrieve detail to show the code.
+7. `/communities/me` and `/communities/mine` aliases retained; `role` populated in user lists.
+8. Pagination default unclear: `RFC3339|uuid` cursor, limit 1..50 (default 20) on relevant lists; frontend uses no explicit parameter.
+9. Soft-deleting communities/channels does not cascade across services; messages remain in `messaging_db` but become inaccessible through permissions.
+10. `community_service:8082` is published on host; `/internal/*` is directly reachable, protected only by internal token.
+11. `OTLP_ENDPOINT` differs from chat; no community CORS on `main` (`CORS_ALLOWED_ORIGINS` added on `objectif`); `Config` reads only `HOST`, `PORT`, `DATABASE_URL`, `JWT_PUBLIC_KEY_PEM`, `JWT_ISSUER`, `JWT_AUDIENCE`, other variables ad hoc in `main.rs`/middleware; limited graceful shutdown (SIGINT/SIGTERM).
+12. `icon_key` not trimmed/bounded in create/update service; >64 characters produces SQL `500`, empty values accepted if column allows; `objectif` validates 1..64.
+13. Four `resolve_invite_code` unit tests only; no HTTP/SQL integration tests.
 
-## Proposition de convergence
+## Convergence Proposal
 
-1. **Décider la politique d'annuaire** : soit rendre `GET /communities` public (lecture seule des communautés publiques), soit assumer l'authentification et retirer le mot « public » ambigu de la documentation ; aligner le frontend.
-2. **Invitations cohérentes** : générer automatiquement un code lors du passage `public → private` (dans la même transaction), refuser `regenerate` sur une communauté publique, exposer `invite_code` uniquement aux owner/moderators dans le détail.
-3. **Cohérence frontend** : utiliser `/communities/mine` pour « mes communautés » et `/communities` pour l'annuaire sans fusionner les rôles ; gérer l'absence d'`invite_code` (`string | null` réel).
-4. **Permissions internes** : ajouter un cache court ou un contrat versionné ; aligner la lecture du jeton gRPC/HTTP (rotation à chaud) ; restreindre l'exposition des ports internes à `127.0.0.1` (déjà dans `objectif`).
-5. **Nettoyage** : renommer `OTLP_ENDPOINT` en `OTEL_EXPORTER_OTLP_ENDPOINT`, remplacer les erreurs texte de `/health` par un format JSON homogène, ajouter `SIGINT` au shutdown.
-6. **Tests** : tests d'intégration sur les transactions de création/suppression, les transitions public/privé, les autorisations par rôle et la validation des noms de salons.
+1. Decide directory policy: make `GET /communities` publicly readable for public communities or explicitly require authentication and align frontend/documentation.
+2. Generate an invite code transactionally on public→private, reject regeneration on public communities, expose codes only in owner/moderator detail.
+3. Use `/communities/mine` for joined communities and `/communities` for directory without merging roles; handle omitted `invite_code`.
+4. Add short permission cache or versioned contract; align HTTP/gRPC token loading and hot rotation; restrict internal ports to `127.0.0.1` (already in `objectif`).
+5. Rename `OTLP_ENDPOINT` to `OTEL_EXPORTER_OTLP_ENDPOINT`; unify `/health` errors as JSON; add SIGINT shutdown.
+6. Integration tests for create/delete transactions, public/private transitions, role authorization and channel name validation.
 
-## Alternatives envisagées
+## Alternatives Considered
 
-- **Rôles dans le JWT** : supprime l'API interne mais rend les changements de rôle non immédiats et expose les adhésions.
-- **Réplication des rôles dans `messaging_db`** : découple chat de community mais impose une synchronisation par événements.
-- **Invitations nominatives (table `invitations`)** : traçabilité et expiration, mais complexité supérieure au besoin actuel de code partagé.
+- Roles in JWT: removes internal API but delays role changes and reveals memberships.
+- Replicated roles in `messaging_db`: decouples services but requires event-based synchronization.
+- Named invitations (`invitations` table): traceability/expiry at higher complexity than a shared code.
 
-## Questions ouvertes
+## Open Questions
 
-- Un code d'invitation doit-il expirer ou être à usage unique (non sur `main`) ?
-- Faut-il autoriser un modérateur à exclure un autre modérateur ? Le code `main` limite les actions sur l'owner mais la règle exacte entre modérateurs est à confirmer dans les tests.
-- Quel sort réserver aux messages d'une communauté supprimée logiquement (purge, anonymisation) ?
+- Should invitation codes expire or be single-use (not on `main`)?
+- May a moderator kick another moderator? `main` protects owners; confirm exact moderator rule with tests.
+- What happens to messages in soft-deleted communities (purge or anonymization)?

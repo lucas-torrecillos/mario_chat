@@ -1,96 +1,97 @@
-# Spécification — `community_service`
+# Specification — `community_service`
 
-- **Statut global** : Implémenté (`main`) avec des limites et plusieurs comportements contre-intuitifs à connaître (listés explicitement).
-- **Sources** : `back/community_service/src/*`, `back/community_service/migrations/*`, `back/shared/contracts/src/lib.rs`, `back/proto/realtime.proto`.
-- **Documents liés** : [RFC-002](../rfc/RFC-002-communautes-roles-salons-invitations.md), [RFC-004](../rfc/RFC-004-temps-reel.md), [temps réel](../architecture/temps-reel.md), [modèle de données](../architecture/modele-donnees.md), [sécurité](../architecture/securite.md).
+- **Overall status**: Implemented (`main`) with limitations and several counterintuitive behaviors documented below.
+- **Sources**: `back/community_service/src/*`, `back/community_service/migrations/*`, `back/shared/contracts/src/lib.rs`, `back/proto/realtime.proto`.
+- **Related documents**: [RFC-002](../rfc/RFC-002-communautes-roles-salons-invitations.md), [RFC-004](../rfc/RFC-004-temps-reel.md), [real time](../architecture/temps-reel.md), [data model](../architecture/modele-donnees.md), [security](../architecture/securite.md).
 
-Ce service cumule trois rôles :
+The service combines three roles:
 
-1. API HTTP des communautés, membres, invitations, salons et présence ;
-2. API interne consommée par `chat_service` (`x-internal-token`) ;
-3. serveur temps réel : WebSocket `/ws`, présence Redis, bus Redis Pub/Sub et serveur gRPC `RealtimeService`.
+1. HTTP API for communities, members, invitations, channels and presence.
+2. Internal API consumed by `chat_service` (`x-internal-token`).
+3. Real-time server: WebSocket `/ws`, Redis presence, Redis Pub/Sub and gRPC `RealtimeService`.
 
-Le détail du protocole temps réel et du gRPC est dans [`../architecture/temps-reel.md`](../architecture/temps-reel.md) ; cette spécification fixe les contrats HTTP, les règles métier et les statuts.
+The [real-time architecture](../architecture/temps-reel.md) details the protocol and gRPC; this specification defines HTTP contracts, business rules and statuses.
 
 ## 1. Configuration
 
-### 1.1 Champs de `Config` (`Config::from_env`)
+### 1.1 `Config` Fields (`Config::from_env`)
 
-| Variable | Obligatoire | Défaut | Rôle |
+| Variable | Required | Default | Role |
 |---|---|---|---|
-| `HOST` | non | `0.0.0.0` | Adresse d'écoute HTTP |
-| `PORT` | non | `8082` | Port HTTP |
-| `DATABASE_URL` | oui | — | PostgreSQL `community_db` |
-| `JWT_PUBLIC_KEY_PEM` | oui | — | Clé publique de vérification des JWT |
-| `JWT_ISSUER` | non | `mario-chat-auth` | Issuer attendu (HTTP) |
-| `JWT_AUDIENCE` | non | `mario-chat-services` | Audience attendue (HTTP) |
+| `HOST` | No | `0.0.0.0` | HTTP bind address |
+| `PORT` | No | `8082` | HTTP port |
+| `DATABASE_URL` | Yes | — | PostgreSQL `community_db` |
+| `JWT_PUBLIC_KEY_PEM` | Yes | — | JWT verification public key |
+| `JWT_ISSUER` | No | `mario-chat-auth` | Expected issuer (HTTP) |
+| `JWT_AUDIENCE` | No | `mario-chat-services` | Expected audience (HTTP) |
 
-### 1.2 Variables lues hors `Config` (ad hoc)
+### 1.2 Variables Read Outside `Config`
 
-| Variable | Obligatoire | Défaut | Où elle est lue / rôle |
+| Variable | Required | Default | Location / role |
 |---|---|---|---|
-| `REDIS_URL` | non | `redis://127.0.0.1:6379` | `main.rs` : présence, Pub/Sub, `/ready` |
-| `GRPC_ADDR` | non | `0.0.0.0:50051` | `main.rs` : adresse du serveur gRPC |
-| `INTERNAL_SERVICE_TOKEN` | non dans `Config` | chaîne vide | Middleware HTTP interne et intercepteur gRPC (comparés en temps constant) |
-| `OTLP_ENDPOINT` | non | désactivé | `main.rs` : si non vide, initialise OpenTelemetry (`community_service`) sinon logs JSON |
-| `RUST_LOG` | non | `info` | Filtre des logs JSON (mode sans OTLP) |
-| `JWT_PUBLIC_KEY_PATH` | non | — | Repli de `ws::session::load_jwt_validator` si `JWT_PUBLIC_KEY_PEM` absent |
+| `REDIS_URL` | No | `redis://127.0.0.1:6379` | `main.rs`: presence, Pub/Sub, `/ready` |
+| `GRPC_ADDR` | No | `0.0.0.0:50051` | `main.rs`: gRPC server address |
+| `INTERNAL_SERVICE_TOKEN` | Not in `Config` | Empty string | Internal HTTP middleware and gRPC interceptor, constant-time comparison |
+| `OTLP_ENDPOINT` | No | Disabled | `main.rs`: nonempty initializes OpenTelemetry, otherwise JSON logs |
+| `RUST_LOG` | No | `info` | JSON log filter without OTLP |
+| `JWT_PUBLIC_KEY_PATH` | No | — | `ws::session::load_jwt_validator` fallback if PEM env absent |
 
-**Point critique (`main`) — double validateur JWT** : `main.rs` construit d'abord un `JwtValidator` avec `Config` (issuer/audience par défaut `mario-chat-auth` / `mario-chat-services`), puis **l'écrase** par `ws::session::load_jwt_validator()`. Ce second validateur lit `JWT_PUBLIC_KEY_PEM` ou `JWT_PUBLIC_KEY_PATH`, avec des défauts **différents** : `JWT_ISSUER` défaut `auth_service`, `JWT_AUDIENCE` défaut `mario_chat`. C'est ce validateur écrasé qui sert au WebSocket **et** au middleware HTTP `AuthUser`. En Docker Compose, les variables `JWT_ISSUER`/`JWT_AUDIENCE` étant définies, l'écart est masqué ; en lancement local sans ces variables, la vérification échoue. Voir [écarts](../plans/ecarts-documentation-et-dette.md).
+**Critical point (`main`): two JWT validators.** `main.rs` constructs a validator from `Config` with defaults `mario-chat-auth` / `mario-chat-services`, then overwrites it with `ws::session::load_jwt_validator()`. The latter reads `JWT_PUBLIC_KEY_PEM` or `JWT_PUBLIC_KEY_PATH` and defaults to `auth_service` / `mario_chat`. Both WebSocket and HTTP `AuthUser` use the replacement. Compose supplies explicit issuer/audience, masking the discrepancy; local startup without these variables may fail verification. See [technical debt](../plans/ecarts-documentation-et-dette.md).
 
-Aucun CORS n'est configuré dans `community_service` sur `main`.
+No CORS configured in `community_service` on `main`.
 
-## 2. Modèle de données (`community_db`)
+## 2. Data Model (`community_db`)
 
-Enums PostgreSQL : `community_role` (`owner`, `moderator`, `member`), `channel_type` (`discussion`, `announcement`), `channel_visibility` (`standard`, `moderator_only`).
+PostgreSQL enums: `community_role` (`owner`, `moderator`, `member`), `channel_type` (`discussion`, `announcement`), `channel_visibility` (`standard`, `moderator_only`).
 
 ### `communities`
 
-| Colonne | Contrainte |
+| Column | Constraint |
 |---|---|
 | `id` | `UUID PRIMARY KEY` |
-| `name` | `VARCHAR(100)`, `CHECK` longueur `trim` 2..100 |
-| `description` | `TEXT`, `CHECK` longueur ≤ 1000 |
+| `name` | `VARCHAR(100)`, trimmed length CHECK 2..100 |
+| `description` | `TEXT`, length CHECK ≤1000 |
 | `icon_key` | `VARCHAR(64) NOT NULL DEFAULT 'mushroom'` |
 | `is_public` | `BOOLEAN NOT NULL DEFAULT TRUE` |
 | `invite_code` | `VARCHAR(16) UNIQUE NULL` |
-| `owner_id` | `UUID NOT NULL` (aucune FK inter-bases vers `users`) |
-| `deleted_at` | `TIMESTAMPTZ NULL` (suppression logique) |
+| `owner_id` | `UUID NOT NULL`, no cross-database user FK |
+| `deleted_at` | `TIMESTAMPTZ NULL` (soft delete) |
 | `created_at`, `updated_at` | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` |
 
 ### `community_members`
 
-- Clé primaire composite `(community_id, user_id)` ; `community_id` FK → `communities(id) ON DELETE CASCADE`.
-- `role community_role NOT NULL DEFAULT 'member'`, `joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`.
-- Aucune FK vers `identity_db.users` : un `user_id` est accepté sans vérifier son existence.
+- Composite primary key `(community_id, user_id)`; community FK to `communities(id) ON DELETE CASCADE`.
+- `role community_role NOT NULL DEFAULT 'member'`; `joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`.
+- No FK to `identity_db.users`; user ID accepted without an existence check in auth DB.
 
 ### `channels`
 
-| Colonne | Contrainte |
+| Column | Constraint |
 |---|---|
 | `id` | `UUID PRIMARY KEY` |
-| `community_id` | FK → `communities(id) ON DELETE CASCADE` |
-| `name` | `VARCHAR(64)`, `CHECK` regex `^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]?$` |
+| `community_id` | FK to `communities(id) ON DELETE CASCADE` |
+| `name` | `VARCHAR(64)`, regex CHECK `^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]?$` |
 | `channel_type` | `channel_type NOT NULL DEFAULT 'discussion'` |
 | `visibility` | `channel_visibility NOT NULL DEFAULT 'standard'` |
 | `position` | `INTEGER NOT NULL DEFAULT 0` |
-| `deleted_at` | `TIMESTAMPTZ NULL` (suppression logique) |
+| `deleted_at` | `TIMESTAMPTZ NULL` (soft delete) |
 | `created_at`, `updated_at` | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` |
 
-Index unique partiel sur `(community_id, name)` pour les salons actifs (`deleted_at IS NULL`) + index d'ordre.
+Partial unique index on `(community_id, name)` for active channels (`deleted_at IS NULL`), plus ordering index.
 
-## 3. Règles transverses
+## 3. Cross-cutting Rules
 
-### 3.1 Authentification HTTP (`AuthUser`)
+### 3.1 HTTP Authentication (`AuthUser`)
 
-- En-tête `Authorization: Bearer <token>` obligatoire sur **toutes** les routes `/communities*`, `/invites*`, `/channels*` et `/communities/{id}/presences`. En particulier, `GET /communities` (annuaire public) exige un JWT valide sur `main`, alors que le résultat ne dépend pas de l'utilisateur.
-- Erreurs `401` au format `ProblemDetails` :
-  - en-tête absent : `"Missing Authorization header"` ;
-  - schéma différent de `Bearer ` : `"Invalid Authorization scheme"` ;
-  - validateur absent : `"JWT validator not initialized"` ;
-  - jeton invalide/expiré : `"Invalid or expired token"`.
+`Authorization: Bearer <token>` required on every `/communities*`, `/invites*`, `/channels*` and presence route. Even the public directory `GET /communities` requires JWT on `main`, despite the result being independent of the caller.
 
-### 3.2 Format d'erreur (`ProblemDetails`)
+401 ProblemDetails errors:
+- Missing header: `"Missing Authorization header"`.
+- Wrong scheme: `"Invalid Authorization scheme"`.
+- Missing validator: `"JWT validator not initialized"`.
+- Invalid/expired JWT: `"Invalid or expired token"`.
+
+### 3.2 Error Format (`ProblemDetails`)
 
 ```json
 {
@@ -101,225 +102,203 @@ Index unique partiel sur `(community_id, name)` pour les salons actifs (`deleted
 }
 ```
 
-- `500` : le détail est toujours `"An unexpected error occurred"` ; l'erreur réelle est journalisée via `tracing::error!`.
-- `sqlx::Error::RowNotFound` → `404` `"Resource not found"`.
-- Violations SQL autres (y compris `23505` sur un salon ou `22001` sur `icon_key` trop long) → `500` générique, pas de mapping `409` systématique.
+- 500 detail always `"An unexpected error occurred"`; actual error logged via `tracing::error!`.
+- `sqlx::Error::RowNotFound` → 404 `"Resource not found"`.
+- Other SQL violations (including 23505 or 22001 for long icon key) generally yield generic 500, not consistent 409 mapping. Channel repository has a specific duplicate-name mapping.
 
-### 3.3 Rôles et permissions
+### 3.3 Roles and Permissions
 
-| Rôle | Droits synthétiques |
+| Role | Summary of rights |
 |---|---|
-| `owner` | Tous : modifier/supprimer la communauté, gérer rôles et salons, exclure modérateurs et membres, régénérer l'invitation, voir code d'invitation |
-| `moderator` | Gérer les salons, régénérer l'invitation, exclure les membres simples, voir code d'invitation en privé, modérer les messages (`can_moderate_messages`) |
-| `member` | Lire la communauté/ses salons standards, poster dans les salons `discussion`, lire la liste des membres, publier sa présence |
+| `owner` | All: update/delete community, manage roles/channels, kick moderators/members, regenerate and view invitation |
+| `moderator` | Manage channels, regenerate invitation, kick regular members, view private invite code, moderate messages |
+| `member` | Read community/standard channels, post in discussion channels, view members, publish presence |
 
-Le rôle `owner` est attribué à la création de la communauté et ne peut être ni retiré ni transféré via l'API (`update_role` le refuse).
+Owner assigned at community creation; cannot be removed or transferred by `update_role`.
 
-### 3.4 Communautés privées et `invite_code`
+### 3.4 Private Communities and `invite_code`
 
-- Code généré à la création **uniquement** si `is_public == false` : `Uuid::new_v4().simple().to_string()[..8].to_uppercase()` (8 caractères hexadécimaux majuscules).
-- `CommunityResponse.invite_code` est sérialisé avec `skip_serializing_if = "Option::is_none"` : le champ **disparaît** du JSON quand il vaut `None`.
-- Le code n'est exposé que :
-  - pour une communauté privée,
-  - à l'owner ou à un modérateur,
-  - et seulement sur les réponses « détail » (`GET /communities/{id}`, création, mise à jour).
-- Il est systématiquement masqué dans l'annuaire `GET /communities` et dans `GET /communities/me|mine` (même pour l'owner).
-- **Écart** : une communauté publique passée en privée via `PATCH` ne reçoit pas de nouveau code d'invitation (le champ reste `NULL`) ; `POST /communities/{id}/invite/regenerate` fonctionne aussi sur une communauté publique et écrit un code.
+- Generated only for private creation: `Uuid::new_v4().simple().to_string()[..8].to_uppercase()` (eight uppercase hexadecimal characters).
+- `CommunityResponse.invite_code` uses `skip_serializing_if = "Option::is_none"`; omitted when None.
+- Code exposed only for private community to owner/moderator and only in detail/create/update responses.
+- Hidden in public directory and `/communities/me` or `/communities/mine`, even for owner.
+- Gap: public→private PATCH does not generate a code; regenerate also works on public communities and writes a code.
 
-### 3.5 `role` dans les réponses communauté
+### 3.5 `role` in Community Responses
 
-- `GET /communities/{id}` : le rôle de l'appelant n'est calculé que pour une communauté **privée** (et si l'appelant en est membre). Une communauté publique renvoie donc `role` absent même pour son owner.
-- `GET /communities/me` et `/communities/mine` : `role` est toujours renseigné pour chaque communauté (public ou privée).
-- `GET /communities` (annuaire) : ni `role` ni `invite_code`.
+- Detail GET computes caller role only for private communities when caller is a member. Public detail omits role even for owner.
+- `/communities/me` and `/communities/mine` always populate role for each joined community.
+- Public directory includes neither role nor invitation code.
 
-## 4. Endpoints HTTP publics (JWT utilisateur)
+## 4. Public HTTP Endpoints (User JWT)
 
-### 4.1 Communautés — `api/communities.rs`
+### 4.1 Communities — `api/communities.rs`
 
-| Méthode | Route | Auth | Succès |
+| Method | Route | Auth | Success |
 |---|---|---|---|
-| `POST` | `/communities` | JWT | `201` + `CommunityResponse` |
-| `GET` | `/communities?cursor=&limit=` | JWT | `200` + `PaginatedCommunitiesResponse` |
-| `GET` | `/communities/me` | JWT | `200` + `Vec<CommunityResponse>` |
-| `GET` | `/communities/mine` | JWT | `200` + `Vec<CommunityResponse>` (alias exact de `/me`) |
-| `GET` | `/communities/{id}` | JWT | `200` + `CommunityResponse` |
-| `PATCH` | `/communities/{id}` | JWT (owner) | `200` + `CommunityResponse` |
-| `DELETE` | `/communities/{id}` | JWT (owner) | `204` (soft delete) |
+| POST | `/communities` | JWT | 201 `CommunityResponse` |
+| GET | `/communities?cursor=&limit=` | JWT | 200 `PaginatedCommunitiesResponse` |
+| GET | `/communities/me` | JWT | 200 `Vec<CommunityResponse>` |
+| GET | `/communities/mine` | JWT | 200 `Vec<CommunityResponse>` (exact alias of `/me`) |
+| GET | `/communities/{id}` | JWT | 200 `CommunityResponse` |
+| PATCH | `/communities/{id}` | JWT owner | 200 `CommunityResponse` |
+| DELETE | `/communities/{id}` | JWT owner | 204 soft delete |
 
 #### `POST /communities`
 
-Corps `CreateCommunityRequest` :
+`CreateCommunityRequest` body:
 
 ```json
 {
-  "name": "Royaume Champignon",
-  "description": "La communauté des plombiers",
+  "name": "Mushroom Kingdom",
+  "description": "The plumbers' community",
   "icon_key": "mushroom",
   "is_public": true
 }
 ```
 
-- `description` : défaut `""` si absent. `is_public` : défaut `true`. `icon_key` : défaut `"mushroom"` s'il est absent ; **non validé** sur `main` (ni longueur, ni liste blanche) — une valeur > 64 caractères provoque une erreur SQL `22001` → `500` générique.
-- Validations :
-  - `name` : `trim()` puis 2..100 **caractères** (`chars().count()`), sinon `400 "Community name must be between 2 and 100 characters"`.
-  - `description` : ≤ 1000 caractères, **non trimmée** (stockée telle quelle), sinon `400 "Community description must be at most 1000 characters"`.
-- Transaction : insertion de la communauté, ajout de l'appelant comme membre `owner`, création du salon `general` (`discussion`, `standard`, position `0`). Si `is_public == false`, génération d'un `invite_code`.
-- Réponse : `201` avec `role: "owner"` et, si privée, `invite_code`.
+- Defaults: description empty, public true, icon `mushroom`. Icon is not validated on `main` (length or whitelist); >64 characters leads to SQL 22001 and generic 500.
+- Name trimmed, 2..100 Unicode characters (`chars().count()`); otherwise `400 "Community name must be between 2 and 100 characters"`.
+- Description ≤1000 characters, stored untrimmed; otherwise `400 "Community description must be at most 1000 characters"`.
+- Transaction inserts community, caller as owner, `general` channel (discussion, standard, position 0). Private creation generates invite code.
+- Response 201 with owner role and code if private.
 
-#### `GET /communities` (annuaire public)
+#### `GET /communities` (Public Directory)
 
-- Paramètres de requête : `cursor` (optionnel), `limit` (optionnel, défaut `20`, borné à `1..50` par `clamp` — une valeur hors bornes est ramenée dans l'intervalle, pas rejetée).
-- Filtre : communautés non supprimées et `is_public = true`, triées par `created_at DESC, id DESC`.
-- Curseur : chaîne `"<RFC3339>|<uuid>"` (par ex. `2026-12-15T10:00:00+00:00|<uuid>`). Erreurs `400` :
-  - sans `|` : `"Invalid pagination cursor"` ;
-  - timestamp invalide : `"Invalid cursor timestamp"` ;
-  - UUID invalide : `"Invalid cursor id"`.
-- Pagination : lecture de `limit + 1` lignes ; `next_cursor` non nul seulement s'il reste des éléments, formaté `created_at.to_rfc3339() + "|" + id`.
-- Réponse : `PaginatedCommunitiesResponse { items: CommunityResponse[], next_cursor: Option<String> }`. Aucun `role` ni `invite_code`. `member_count` est calculé par requête.
+- Optional `cursor` and `limit` (default 20, clamped to 1..50 rather than rejected).
+- Active public communities only, ordered `created_at DESC, id DESC`.
+- Cursor `"<RFC3339>|<uuid>"` (e.g. `2026-12-15T10:00:00+00:00|<uuid>`). 400 for missing pipe `"Invalid pagination cursor"`, invalid timestamp `"Invalid cursor timestamp"`, invalid UUID `"Invalid cursor id"`.
+- Read limit+1 rows; `next_cursor` non-null only if more results, formatted `created_at.to_rfc3339() + "|" + id`.
+- `PaginatedCommunitiesResponse { items: CommunityResponse[], next_cursor: Option<String> }`; no role/code, member count computed per request.
 
-#### `GET /communities/me` et `GET /communities/mine`
+#### `GET /communities/me` and `GET /communities/mine`
 
-- Renvoie les communautés non supprimées dont l'appelant est membre, avec `role` renseigné, `invite_code` absent.
+Returns active communities of which caller is a member; role populated, invite code omitted.
 
 #### `GET /communities/{id}`
 
-- Communauté supprimée ou inexistante → `404 "Community not found"`.
-- Communauté privée et appelant ni owner ni membre → `403 "Private community access denied"`.
-- Communauté publique : accessible à tout utilisateur authentifié ; `role` absent.
+- Missing/deleted → `404 "Community not found"`.
+- Private and caller neither owner nor member → `403 "Private community access denied"`.
+- Public accessible to any authenticated user; role absent.
 
 #### `PATCH /communities/{id}`
 
-- Appelant non owner → `403 "Only the community owner can update community settings"` (communautés inexistantes/supprimées → `404` avant ce contrôle via `get_by_id`).
-- Corps `UpdateCommunityRequest` : tous champs optionnels (`name`, `description`, `icon_key`, `is_public`).
-- Mêmes validations que la création pour `name` et `description` lorsqu'ils sont fournis. `icon_key` n'est toujours pas validé.
-- **Écart** : passage `is_public: true → false` sans génération de code d'invitation.
-- Réponse `200` + `CommunityResponse` (avec `role` et `invite_code` éventuel calculés pour l'owner).
+- Non-owner → `403 "Only the community owner can update community settings"`; missing/deleted → 404 first via `get_by_id`.
+- `UpdateCommunityRequest`: optional name, description, icon_key, is_public.
+- Same name/description validation as creation; icon unvalidated.
+- Public→private does not generate invite code.
+- 200 CommunityResponse, role and possible invite code calculated for owner.
 
 #### `DELETE /communities/{id}`
 
-- Non owner → `403 "Only the community owner can delete this community"`.
-- Suppression logique (`deleted_at = NOW()`), réponse `204`.
+Non-owner → `403 "Only the community owner can delete this community"`; soft-delete with `deleted_at = NOW()`, 204.
 
-### 4.2 Membres, invitations, présence — `api/members.rs`
+### 4.2 Members, Invitations, Presence — `api/members.rs`
 
-| Méthode | Route | Auth | Succès |
+| Method | Route | Auth | Success |
 |---|---|---|---|
-| `POST` | `/communities/{id}/join` | JWT | `201 MemberResponse` |
-| `POST` | `/invites/{code}/join` | JWT | `201 MemberResponse` |
-| `DELETE` | `/communities/{id}/leave` | JWT | `204` |
-| `POST` | `/communities/{id}/invite/regenerate` | JWT (owner/mod) | `200 InviteCodeResponse` |
-| `GET` | `/communities/{id}/members` | JWT (membre) | `200 Vec<MemberResponse>` |
-| `PATCH` | `/communities/{id}/members/{user_id}/role` | JWT (owner) | `200 MemberResponse` |
-| `DELETE` | `/communities/{id}/members/{user_id}` | JWT (owner/mod selon cible) | `204` |
-| `GET` | `/communities/{id}/presences` | JWT (membre) | `200 Vec<PresenceUpdate>` |
+| POST | `/communities/{id}/join` | JWT | 201 `MemberResponse` |
+| POST | `/invites/{code}/join` | JWT | 201 `MemberResponse` |
+| DELETE | `/communities/{id}/leave` | JWT | 204 |
+| POST | `/communities/{id}/invite/regenerate` | Owner/mod | 200 `InviteCodeResponse` |
+| GET | `/communities/{id}/members` | Member | 200 `Vec<MemberResponse>` |
+| PATCH | `/communities/{id}/members/{user_id}/role` | Owner | 200 `MemberResponse` |
+| DELETE | `/communities/{id}/members/{user_id}` | Owner/mod depending on target | 204 |
+| GET | `/communities/{id}/presences` | Member | 200 `Vec<PresenceUpdate>` |
 
-#### `POST /communities/{id}/join` (adhésion publique)
+#### `POST /communities/{id}/join` (Public Join)
 
-- Communauté inexistante/supprimée → `404`.
-- Communauté privée → `403 "Private communities require an invitation code"`.
-- Déjà membre → `409 "User is already a member of this community"`.
-- Sinon ajout avec rôle `member` et `201`.
+- Missing/deleted community 404.
+- Private → `403 "Private communities require an invitation code"`.
+- Already member → `409 "User is already a member of this community"`.
+- Otherwise insert member role, 201.
 
-#### `POST /invites/{code}/join` (adhésion par invitation)
+#### `POST /invites/{code}/join` (Invitation Join)
 
-- `code` normalisé `trim` + majuscules.
-- Code inconnu (ou communauté supprimée) → `404 "Invalid invitation code"`.
-- Déjà membre → `409 "User is already a member of this community"`.
-- Sinon ajout rôle `member`, `201`. Fonctionne aussi avec un code d'une communauté publique si un code existe.
+- Trim and uppercase code.
+- Unknown code/deleted community → `404 "Invalid invitation code"`.
+- Already member → `409 "User is already a member of this community"`.
+- Otherwise member role, 201. Also works on public community if a code exists.
 
 #### `DELETE /communities/{id}/leave`
 
-- Communauté inexistante/supprimée → `404`.
-- Non membre → `404 "User is not a member of this community"`.
+- Missing/deleted community 404.
+- Not a member → `404 "User is not a member of this community"`.
 - Owner → `400 "Community owner cannot leave without deleting the community"`.
-- Sinon suppression de l'adhésion, `204`.
+- Otherwise delete membership, 204.
 
 #### `POST /communities/{id}/invite/regenerate`
 
-- Communauté inexistante/supprimée → `404`.
-- Acteur non membre → `403 "Not a member of this community"`.
-- Acteur `member` → `403 "Only owners or moderators can regenerate invitation codes"`.
-- Ne vérifie **pas** si la communauté est publique : génère et enregistre un nouveau code dans tous les cas.
-- Réponse `200 InviteCodeResponse { community_id, invite_code }`.
+- Missing/deleted community 404.
+- Nonmember → `403 "Not a member of this community"`.
+- Regular member → `403 "Only owners or moderators can regenerate invitation codes"`.
+- No public/private check; generates and stores new code regardless.
+- 200 `InviteCodeResponse { community_id, invite_code }`.
 
 #### `GET /communities/{id}/members`
 
-- Seuls les membres peuvent lister : sinon `403 "Only community members can view the member list"`.
-- Tri : owner, puis moderator, puis member ; à rôle égal, `joined_at ASC`.
+- Nonmember → `403 "Only community members can view the member list"`.
+- Order owner, moderator, member, then `joined_at ASC` within role.
 - `MemberResponse { community_id, user_id, role, joined_at }`.
 
 #### `PATCH /communities/{id}/members/{user_id}/role`
 
-- Corps : `{"role": "owner" | "moderator" | "member"}`.
-- Acteur non membre → `403 "Not a member of this community"`.
-- Acteur non owner → `403 "Only the community owner can appoint or revoke moderators"`.
-- Cible = acteur lui-même **ou** rôle demandé = `owner` → `400 "Cannot assign or modify the owner role"` (empêche aussi de rétrograder l'owner).
-- Cible absente des membres → `404 "Membership not found"` (via `RowNotFound`).
-- Sinon mise à jour et `200` avec `MemberResponse`.
+- Body `{"role": "owner" | "moderator" | "member"}` (one role value).
+- Nonmember → `403 "Not a member of this community"`.
+- Non-owner → `403 "Only the community owner can appoint or revoke moderators"`.
+- Self-target or requested owner role → `400 "Cannot assign or modify the owner role"`.
+- Missing membership → `404 "Membership not found"` via RowNotFound.
+- Otherwise update and 200 MemberResponse.
 
-#### `DELETE /communities/{id}/members/{user_id}` (exclusion)
+#### `DELETE /communities/{id}/members/{user_id}` (Kick)
 
-- Cible = acteur → `400 "Use the leave endpoint instead of kicking yourself"`.
-- Acteur non membre → `403 "Not a member of this community"`.
-- Cible absente → `404 "Target user is not a member"`.
-- Matrice :
-  - owner peut exclure `moderator` ou `member` ;
-  - moderator peut exclure `member` uniquement, sinon `403 "Moderators can only kick regular members"` ;
-  - tout autre cas → `403 "Insufficient permissions to kick this member"`.
-- Réponse `204`.
+- Self-target → `400 "Use the leave endpoint instead of kicking yourself"`.
+- Nonmember actor → `403 "Not a member of this community"`.
+- Missing target → `404 "Target user is not a member"`.
+- Owner may kick moderator/member. Moderator may kick member only; otherwise `403 "Moderators can only kick regular members"`. Other cases → `403 "Insufficient permissions to kick this member"`.
+- 204 on success.
 
 #### `GET /communities/{id}/presences`
 
-- Réutilise `list_members` (donc réservé aux membres, `403` sinon).
-- Pour chaque membre, lit Redis via `PresenceManager::get_presence` (statut `OFFLINE` et `updated_at = Utc::now()` si clé absente/invalide).
-- Réponse : tableau de `PresenceUpdate { user_id, status, updated_at }` avec `status` en `SCREAMING_SNAKE_CASE` (`ONLINE`, `IDLE`, `DND`, `OFFLINE`).
+- Reuses `list_members`, membership required (403 otherwise).
+- Reads Redis for each member via `PresenceManager::get_presence`; missing/invalid key → OFFLINE and `updated_at = Utc::now()`.
+- Array of `PresenceUpdate { user_id, status, updated_at }`, status SCREAMING_SNAKE_CASE (`ONLINE`, `IDLE`, `DND`, `OFFLINE`).
 
-### 4.3 Salons — `api/channels.rs`
+### 4.3 Channels — `api/channels.rs`
 
-| Méthode | Route | Auth | Succès |
+| Method | Route | Auth | Success |
 |---|---|---|---|
-| `GET` | `/communities/{id}/channels` | JWT (membre) | `200 Vec<ChannelResponse>` |
-| `POST` | `/communities/{id}/channels` | JWT (owner/mod) | `201 ChannelResponse` |
-| `PATCH` | `/channels/{id}` | JWT (owner/mod) | `200 ChannelResponse` |
-| `DELETE` | `/channels/{id}` | JWT (owner/mod) | `204` (soft delete) |
+| GET | `/communities/{id}/channels` | Member | 200 `Vec<ChannelResponse>` |
+| POST | `/communities/{id}/channels` | Owner/mod | 201 `ChannelResponse` |
+| PATCH | `/channels/{id}` | Owner/mod | 200 `ChannelResponse` |
+| DELETE | `/channels/{id}` | Owner/mod | 204 soft delete |
 
-`CreateChannelRequest` : `name` (requis), `channel_type` (défaut `discussion`), `visibility` (défaut `standard`), `position` (optionnel, défaut `0`).
-`UpdateChannelRequest` : tous optionnels (`name`, `channel_type`, `visibility`, `position`).
+`CreateChannelRequest`: required name, type default discussion, visibility default standard, optional position default 0. `UpdateChannelRequest`: name/type/visibility/position all optional.
 
-#### Validation du nom de salon
+#### Channel Name Validation
 
-- `trim()` + minuscules ; longueur en **octets** 1..64 ; caractères autorisés `[a-z0-9-]` uniquement ; ne peut commencer ni finir par `-`.
-- Sinon `400 "Channel name must be 1..64 lowercase alphanumeric or hyphen characters"`.
-- Doublon de nom actif dans la même communauté → violation d'index unique → `409 "A channel with this name already exists in the community"` (mapping spécifique dans le dépôt). Vérifier le code exact dans `channel_repo` si le message diffère.
+Trim and lowercase; 1..64 bytes; `[a-z0-9-]` only, cannot start/end with hyphen. Otherwise `400 "Channel name must be 1..64 lowercase alphanumeric or hyphen characters"`. Duplicate active name within community → partial unique index violation, repository maps to `409 "A channel with this name already exists in the community"`; check exact `channel_repo` text if different.
 
-#### Liste `GET /communities/{id}/channels`
+#### List `GET /communities/{id}/channels`
 
-- Communauté inexistante/supprimée → `404`.
-- Non membre → `403 "Not a member of this community"`.
-- Les salons `moderator_only` sont masqués aux `member` ; visibles pour owner/moderator. Tri par `position` puis creation (voir dépôt `channel_repo`).
+Missing/deleted community 404; nonmember `403 "Not a member of this community"`. Moderator-only hidden from regular members, visible to staff; ordered by position then creation.
 
-#### Création / modification / suppression
+#### Create / Update / Delete
 
-- `create` vérifie l'existence de la communauté puis `require_staff` :
-  - non membre → `403 "Not a member of this community"` ;
-  - membre simple → `403 "Only owners or moderators can manage channels"`.
-- `update`/`delete` chargent le salon (`404 "Channel not found"` si absent/supprimé), puis `require_staff` sur sa communauté.
-- `delete` fait un soft delete (`deleted_at = NOW()`), `204`.
-- `ChannelResponse` : `{ id, community_id, name, channel_type, visibility, position, created_at, updated_at }`.
+- Create checks community and `require_staff`: nonmember 403 as above, regular member `403 "Only owners or moderators can manage channels"`.
+- Update/delete load channel (missing/deleted → `404 "Channel not found"`) then check staff in its community.
+- Delete soft-deletes, 204.
+- `ChannelResponse { id, community_id, name, channel_type, visibility, position, created_at, updated_at }`.
 
-## 5. API interne (HTTP et gRPC)
+## 5. Internal API (HTTP and gRPC)
 
-### 5.1 Authentification interne HTTP
+### 5.1 Internal HTTP Authentication
 
-- Middleware `require_internal_token` appliqué aux routes `/internal/*`.
-- Lit `INTERNAL_SERVICE_TOKEN` **à chaque requête**. Si vide → `401 "Internal service token not configured"`.
-- En-tête attendu : `x-internal-token` (insensible à la casse HTTP). Absent → `401 "Missing X-Internal-Token header"`. Valeur différente → `401 "Invalid X-Internal-Token header"`.
-- Comparaison en temps constant (`constant_time_eq`, testée unitairement).
-- Erreurs au format `ProblemDetails`.
+`require_internal_token` on `/internal/*` reads `INTERNAL_SERVICE_TOKEN` every request. Empty → `401 "Internal service token not configured"`. Header `x-internal-token` (case-insensitive name), missing → `401 "Missing X-Internal-Token header"`, mismatch → `401 "Invalid X-Internal-Token header"`. Constant-time `constant_time_eq` (unit tested). ProblemDetails errors.
 
 ### 5.2 `GET /internal/channels/{channel_id}/permissions/{user_id}`
 
-- Réponse `200 ChannelPermissionsResponse` :
+200 `ChannelPermissionsResponse`:
 
 ```json
 {
@@ -334,86 +313,76 @@ Corps `CreateCommunityRequest` :
 }
 ```
 
-- Si le salon ou sa communauté est inexistant/supprimé → `404` (via `RowNotFound`).
-- Formules :
-  - `is_member = role.is_some()` ;
-  - `can_read = is_member && (visibility == standard || role ∈ {owner, moderator})` ;
-  - `can_post = can_read && (channel_type == discussion || role ∈ {owner, moderator})` ;
-  - `can_moderate_messages = role ∈ {owner, moderator}`.
-- Consommé par `chat_service` à chaque requête messages/read-state.
+Missing/deleted channel or community → 404 via RowNotFound.
+
+- `is_member = role.is_some()`.
+- `can_read = is_member && (visibility == standard || role ∈ {owner, moderator})`.
+- `can_post = can_read && (channel_type == discussion || role ∈ {owner, moderator})`.
+- `can_moderate_messages = role ∈ {owner, moderator}`.
+
+Consumed by chat for every message/read-state operation.
 
 ### 5.3 `GET /internal/communities/{community_id}/members/{user_id}`
 
-- Réponse `200 { "is_member": bool, "role": "owner|moderator|member" | null }`.
-- Vérifie que la communauté n'est pas supprimée. Utilisé pour les contrôles d'adhésion internes ; non utilisé par `chat_service` sur `main`.
+200 `{ "is_member": bool, "role": "owner|moderator|member" | null }`. Checks non-deleted community; available for internal membership checks, not consumed by chat on `main`.
 
-### 5.4 gRPC `RealtimeService` (`GRPC_ADDR`, défaut `0.0.0.0:50051`)
+### 5.4 gRPC `RealtimeService` (`GRPC_ADDR`, Default `0.0.0.0:50051`)
 
-Voir [`../architecture/temps-reel.md`](../architecture/temps-reel.md) pour le détail complet. Points contractuels :
+See [real-time architecture](../architecture/temps-reel.md).
 
-- Intercepteur `InternalTokenInterceptor` : metadata `x-internal-token` égale à `INTERNAL_SERVICE_TOKEN` chargé au démarrage (comparaison temps constant). Si le token configuré est vide, un avertissement est loggé et les appels sont rejetés (`unauthenticated`).
-- `PublishEvent(PublishEventRequest { event_type, target, payload_json, trace_parent })` :
-  - `payload_json` désérialisé en `RealtimeEvent` ; échec → `invalid_argument` ;
-  - cible `ChannelId` → publication Redis `channel:{uuid}` ;
-  - cible `GuildId` → simple log debug, réponse `delivered: true` (non implémenté) ;
-  - cible `UserId` → `DISPATCH` direct aux sessions locales de l'utilisateur (sans fermeture) ;
-  - cible `None` → `invalid_argument` ;
-  - réponse `PublishEventResponse { delivered: true }` (sauf erreur). `event_type` et `trace_parent` ne sont pas utilisés pour le routage/la trace.
-- `GetPresences(GetPresencesRequest { user_ids })` → `GetPresencesResponse { presences: Vec<UserPresence { user_id, status, updated_at_unix }> }`.
-- `DisconnectUser(DisconnectUserRequest { user_id, reason })` → supprime les sessions **locales** de l'utilisateur (drop du sender, pas de trame WebSocket `close`) et renvoie `sessions_closed`.
+- `InternalTokenInterceptor` compares `x-internal-token` metadata in constant time to startup-loaded secret. Empty configuration logs warning and rejects calls as unauthenticated.
+- `PublishEvent(PublishEventRequest { event_type, target, payload_json, trace_parent })`: deserialize `RealtimeEvent` or invalid_argument; ChannelId publishes Redis `channel:{uuid}`; GuildId only debug log with delivered=true (unimplemented); UserId dispatches to local sessions without closing; missing target invalid_argument; successful `PublishEventResponse { delivered: true }`. Event type and trace parent unused.
+- `GetPresences(GetPresencesRequest { user_ids })` returns `GetPresencesResponse { presences: Vec<UserPresence { user_id, status, updated_at_unix }> }`.
+- `DisconnectUser(DisconnectUserRequest { user_id, reason })` removes local sessions (drops sender, no WebSocket close frame) and returns `sessions_closed`.
 
-## 6. WebSocket `/ws` (résumé contractuel)
+## 6. WebSocket `/ws` (Contract Summary)
 
-- Connexion sans JWT HTTP ; le premier message serveur est `HELLO { heartbeat_interval_ms: 30000 }`.
-- Timeout heartbeat : 45 s sans aucune activité (texte, Ping/Pong) → fermeture. Chaque message texte valide réinitialise le compteur.
-- Messages client (`{"op":"...", "d": {...}}`) : `IDENTIFY`, `HEARTBEAT`, `SUBSCRIBE`, `UNSUBSCRIBE`, `PRESENCE_UPDATE`, `TYPING_START`.
-- Messages serveur (`{"op":"...", "d": ...}`) : `HELLO`, `HEARTBEAT_ACK`, `READY`, `DISPATCH { event, extra? }`, `ERROR { message }`.
-- `IDENTIFY { token }` valide le JWT (validateur décrit en § 1.2), marque la session, passe la présence à `ONLINE` (TTL 45 s) et répond `READY { user_id }`. Erreurs : `"Token JWT invalide ou expiré"`, `"Authentification JWT indisponible côté serveur"`.
-- `SUBSCRIBE { channel_id }` exige d'être identifié (`"Authentification requise avant Subscribe"`) et vérifie en SQL l'accès au salon (membre, ou staff pour `moderator_only`) : refus `"Accès refusé à ce salon"`, erreur SQL `"Erreur interne lors de la vérification des droits"`.
-- `TYPING_START { channel_id }` exige authentification + abonnement (`"Authentification requise avant TypingStart"` / `"Abonnement au salon requis avant TypingStart"`) puis publie un `RealtimeEvent::TypingStart` sur `channel:{channel_id}`.
-- `PRESENCE_UPDATE { status }` exige authentification (`"Authentification requise avant PresenceUpdate"`), écrit la présence dans Redis (`Offline` → suppression de clé, sinon TTL 45 s), erreur Redis → `ERROR "Impossible de mettre à jour la présence"`. **Aucun événement n'est diffusé aux autres clients.**
-- Déconnexion : passe l'utilisateur à `OFFLINE` (supprime la clé) même s'il a d'autres sessions ouvertes (limite multi-session).
-- Limite : `UNSUBSCRIBE` fonctionne même sans authentification ; `PRESENCE_UPDATE` n'émet pas de `DISPATCH`.
-- Les événements `MessageCreate`/`MessageDelete` proviennent de `chat_service` via gRPC puis Redis Pub/Sub ; le listener ne se reconnecte pas automatiquement en cas de coupure Redis.
+- No JWT in HTTP handshake; server first sends `HELLO { heartbeat_interval_ms: 30000 }`.
+- 45 s inactivity timeout, text/Ping/Pong reset it; valid text renews counter.
+- Client JSON envelope `{"op":"...", "d": {...}}`: IDENTIFY, HEARTBEAT, SUBSCRIBE, UNSUBSCRIBE, PRESENCE_UPDATE, TYPING_START.
+- Server: HELLO, HEARTBEAT_ACK, READY, `DISPATCH { event, extra? }`, `ERROR { message }`.
+- IDENTIFY validates JWT (see §1.2), identifies session, sets ONLINE with 45 s TTL, sends READY with user_id. Literal implementation errors (French): `"Token JWT invalide ou expiré"` (invalid/expired JWT), `"Authentification JWT indisponible côté serveur"` (server JWT authentication unavailable).
+- SUBSCRIBE requires identified session and SQL channel access. Literal errors: `"Authentification requise avant Subscribe"` (authentication required), `"Accès refusé à ce salon"` (channel access denied), `"Erreur interne lors de la vérification des droits"` (internal permission check error).
+- TYPING_START requires authentication and existing subscription; errors `"Authentification requise avant TypingStart"`, `"Abonnement au salon requis avant TypingStart"` (authentication/channel subscription required). Publishes TypingStart to channel topic.
+- PRESENCE_UPDATE requires auth (`"Authentification requise avant PresenceUpdate"`), updates Redis (Offline deletes, other statuses TTL 45 s); Redis error `"Impossible de mettre à jour la présence"` (unable to update presence). No broadcast.
+- Disconnect sets user OFFLINE despite other active sessions.
+- UNSUBSCRIBE works without authentication; presence update emits no DISPATCH.
+- MessageCreate/Delete from chat via gRPC then Redis Pub/Sub; listener has no automatic reconnection.
 
-## 7. Observabilité et cycle de vie
+## 7. Observability and Lifecycle
 
-- **Logs** : JSON via `tracing_subscriber` (filtre `RUST_LOG`, défaut `info`) ou OpenTelemetry si `OTLP_ENDPOINT` non vide (`shared_telemetry::init_telemetry("community_service", endpoint)`).
-- **Probes** :
-  - `GET /health` → `200` texte `"Community Service is alive"` (sans dépendance).
-  - `GET /ready` → vérifie PostgreSQL (`SELECT 1`) puis Redis (`PING`). Réponses texte :
-    - `200 "Community Service is ready"` ;
-    - `503 "Database unavailable"` ;
-    - `503 "Redis unavailable"` (y compris réponse PING inattendue).
-- **Arrêt gracieux** : `SIGINT`/Ctrl+C et `SIGTERM` (Unix) via `with_graceful_shutdown`.
-- **Migrations** : `connect_and_migrate` au démarrage.
+- JSON `tracing_subscriber` logs (`RUST_LOG`, default info) or `shared_telemetry::init_telemetry("community_service", endpoint)` when `OTLP_ENDPOINT` nonempty.
+- GET `/health` → 200 text `"Community Service is alive"`, dependency-free.
+- GET `/ready`: PostgreSQL `SELECT 1` then Redis PING; 200 `"Community Service is ready"`, 503 `"Database unavailable"` or `"Redis unavailable"` (including unexpected PING response).
+- Graceful HTTP shutdown on SIGINT/Ctrl+C and SIGTERM (Unix) with `with_graceful_shutdown`.
+- Startup `connect_and_migrate`.
 
-## 8. Matrice de statut
+## 8. Status Matrix
 
-| Élément | Statut | Précision |
+| Item | Status | Note |
 |---|---|---|
-| CRUD communautés, annuaire paginé, mes communautés | Implémenté (`main`) | Annuaire exige un JWT |
-| Adhésion publique / par invitation, quitter, exclure, rôles | Implémenté (`main`) | |
-| Invitation : génération, régénération, masquage | Partiel (`main`) | Pas de code généré au passage public→privé ; regenerate accepté sur publique |
-| Salons : liste, création, modification, suppression | Implémenté (`main`) | Pas de `GET /channels/{id}` sur `main` |
-| API interne permissions / adhésion, token temps constant | Implémenté (`main`) | Token lu par requête |
-| Présence Redis + `GET /communities/{id}/presences` | Implémenté (`main`) | TTL 45 s ; pas de diffusion WS lors de `PRESENCE_UPDATE` |
-| WebSocket `/ws`, heartbeat, subscribe, typing | Implémenté (`main`) | Voir [temps réel](../architecture/temps-reel.md) |
-| gRPC `RealtimeService` | Partiel (`main`) | `GuildId` non implémenté mais `delivered=true` |
-| Health / readiness | Implémenté (`main`) | `/ready` vérifie DB + Redis |
-| Arrêt gracieux HTTP | Implémenté (`main`) | Le serveur gRPC reste une tâche détachée |
-| Télémétrie OTLP | Partiel (`main`) | `OTLP_ENDPOINT` non propagé par Compose |
-| CORS | Non implémenté | Aucun CORS sur `community_service` |
-| `GET /channels/{id}`, validation `icon_key` 1..64, refus regenerate sur publique, séparation des tokens internes, CORS configurable | Conçu non développé (`objectif`) | Voir [fonctionnalités non développées](../plans/fonctionnalites-non-developpees.md) |
-| Double validateur JWT aux défauts divergents | Écart / dette | Voir § 1.2 |
+| Community CRUD, directory, joined communities | Implemented on `main` | Directory requires JWT |
+| Public/invite join, leave, kick, roles | Implemented | |
+| Invite generation/regeneration/hiding | Partial | No code on public→private; public regeneration allowed |
+| Channel list/create/update/delete | Implemented | No GET single channel on `main` |
+| Internal permissions/membership, constant-time token | Implemented | Per-request token read |
+| Redis presence and HTTP list | Implemented | 45 s TTL, no WS broadcast |
+| WebSocket, heartbeat, subscribe, typing | Implemented | See [real time](../architecture/temps-reel.md) |
+| gRPC | Partial | GuildId unimplemented but delivered=true |
+| Health/readiness | Implemented | Ready checks DB + Redis |
+| HTTP graceful shutdown | Implemented | gRPC detached task |
+| OTLP | Partial | Env not propagated by Compose |
+| CORS | Not implemented | |
+| GET single channel, icon validation, public regenerate rejection, split tokens, configurable CORS | Designed, not delivered (`objectif`) | See [future features](../plans/fonctionnalites-non-developpees.md) |
+| Duplicate JWT validators with divergent defaults | Technical debt | See §1.2 |
 
-## 9. Critères d'acceptation vérifiables
+## 9. Verifiable Acceptance Criteria
 
-1. `POST /communities` avec `is_public: false` renvoie `201` avec un `invite_code` de 8 caractères majuscules, l'appelant `owner` et un salon `general` créé.
-2. `GET /communities` sans JWT renvoie `401` au format `ProblemDetails` ; avec JWT, renvoie uniquement les communautés publiques non supprimées, sans `invite_code` ni `role`.
-3. `POST /communities/{id}/join` sur une communauté privée renvoie `403` avec `detail: "Private communities require an invitation code"`.
-4. `PATCH /communities/{id}/members/{uid}/role` par un modérateur renvoie `403` ; par l'owner avec `role: "owner"` renvoie `400`.
-5. Un membre ne voit pas les salons `moderator_only` dans `GET /communities/{id}/channels` ; un modérateur les voit.
-6. `GET /internal/channels/{id}/permissions/{uid}` sans `x-internal-token` renvoie `401` et avec le bon token renvoie les booléens de permission conformes aux formules § 5.2.
-7. `GET /ready` renvoie `503 "Redis unavailable"` si Redis est arrêté alors que PostgreSQL répond.
-8. Un client WebSocket reçoit `HELLO` immédiatement à la connexion, puis `READY { user_id }` après `IDENTIFY` avec un JWT valide.
+1. Private create → 201, eight uppercase invite characters, caller owner and general channel created.
+2. Directory without JWT → 401 ProblemDetails; with JWT only active public communities, no role/invite code.
+3. Public join endpoint on private community → 403 `"Private communities require an invitation code"`.
+4. Moderator role PATCH → 403; owner assigning owner → 400.
+5. Regular member cannot see moderator_only channels, moderator can.
+6. Internal permissions without token → 401; correct token returns booleans per §5.2.
+7. Redis stopped while DB responds → ready 503 `"Redis unavailable"`.
+8. WebSocket immediately receives HELLO and READY after valid IDENTIFY.
