@@ -123,7 +123,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     );
 
     //Community invitations
-    readonly joinFormOpen = signal(false);
+    joinFormOpen = signal(false);
     readonly joiningCommunity = signal(false);
     readonly communityJoinError = signal('');
 
@@ -132,7 +132,7 @@ export class ChatComponent implements OnInit, OnDestroy {
     readonly inviteError = signal('');
 
     //Community settings
-    readonly communitySettingsOpen = signal(false);
+    communitySettingsOpen = signal(false);
     readonly savingCommunity = signal(false);
     readonly communitySettingsError = signal('');
 
