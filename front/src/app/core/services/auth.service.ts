@@ -8,6 +8,7 @@ import {
   LoginRequest,
   PublicUser,
   RegisterRequest,
+  UserProfile,
 } from '../models/auth.model';
 
 const ACCESS_TOKEN_KEY = 'mario_access_token';
@@ -76,6 +77,11 @@ export class AuthService {
         return of(null);
       })
     );
+  }
+
+  //Retrieve a user's public profile
+  getUserProfile(userId: string): Observable<UserProfile> {
+    return this.http.get<UserProfile>(`${this.baseUrl}/users/${userId}`);
   }
 
   logout(): void {

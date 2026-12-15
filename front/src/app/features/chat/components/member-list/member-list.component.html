@@ -14,7 +14,7 @@
                 <div class="member-info">
                     <div class="member-avatar">
                         <app-user-avatar
-                                [avatarKey]="member.user_id === currentUserId() ? currentAvatarKey() : null"
+                                [avatarKey]="getMemberAvatar(member)"
                                 [username]="getMemberName(member)"
                         />
                         <span

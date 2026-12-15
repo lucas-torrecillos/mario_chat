@@ -1,6 +1,6 @@
-import {Component, computed, DestroyRef, inject, OnDestroy, OnInit, signal} from '@angular/core';
+import {Component, computed, DestroyRef, effect, inject, OnDestroy, OnInit, signal, untracked} from '@angular/core';
 import {HttpErrorResponse} from '@angular/common/http';
-import {firstValueFrom} from 'rxjs';
+import {firstValueFrom, finalize} from 'rxjs';
 import {AuthService} from '../../core/services/auth.service';
 import {ChatService} from '../../core/services/chat.service';
 import {CommunityService} from '../../core/services/community.service';
@@ -24,6 +24,7 @@ import {CommunityInviteComponent} from "./components/community-invite/community-
 import {CommunitySettingsComponent} from "./components/community-settings/community-settings.component";
 import {ChannelSettingsComponent} from "./components/channel-settings/channel-settings.component";
 import {MemberListComponent} from "./components/member-list/member-list.component";
+import {UserProfile} from '../../core/models/auth.model';
 
 @Component({
     selector: 'app-chat',
@@ -152,6 +153,21 @@ export class ChatComponent implements OnInit, OnDestroy {
     readonly presences = signal<Record<string, PresenceStatus>>({});
 
     readonly membersSidebarOpen = signal(true);
+
+    //Public user profile cache
+    readonly userProfiles = signal<Record<string, UserProfile>>({});
+    private readonly pendingProfiles = new Set<string>();
+
+    //Retrieve missing user profiles
+    private readonly profileEffect = effect(() => {
+        const userIds = new Set([
+            ...this.members().map(member => member.user_id),
+            ...this.messages().map(message => message.author_id),
+            ...this.typingUsers(),
+        ]);
+
+        untracked(() => this.loadUserProfiles(userIds));
+    });
 
     ngOnInit(): void {
         //Listen for realtime events
@@ -417,12 +433,10 @@ export class ChatComponent implements OnInit, OnDestroy {
     //Display the author's identity
     getAuthorName(authorId: string): string {
         const user = this.authService.currentUser();
-
         if (user?.id === authorId) {
             return user.username;
         }
-
-        return `User ${authorId.slice(0, 8)}`;
+        return this.userProfiles()[authorId]?.username ?? `User ${authorId.slice(0, 8)}`;
     }
 
     //Reload the selected channel
@@ -958,6 +972,27 @@ export class ChatComponent implements OnInit, OnDestroy {
             }
         } finally {
             this.savingCommunity.set(false);
+        }
+    }
+
+    //Load uncached user profiles
+    private loadUserProfiles(userIds: Set<string>): void {
+        for (const userId of userIds) {
+            if (userId === this.authService.currentUser()?.id || this.userProfiles()[userId] || this.pendingProfiles.has(userId)) continue;
+            this.pendingProfiles.add(userId);
+            this.authService.getUserProfile(userId)
+                .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.pendingProfiles.delete(userId)))
+                .subscribe({
+                    next: profile => {
+                        this.userProfiles.update(profiles => ({
+                            ...profiles,
+                            [userId]: profile,
+                        }));
+                    },
+                    error: () => {
+                        console.warn(`Unable to retrieve profile ${userId}`);
+                    },
+                });
         }
     }
 }

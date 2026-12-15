@@ -12,7 +12,7 @@
         <app-message-item
                 [message]="message"
                 [authorName]="getAuthorName(message.author_id)"
-                [avatarKey]="message.author_id === currentUserId() ? currentAvatarKey() : null"
+                [avatarKey]="getAuthorAvatar(message.author_id)"
                 [canDelete]="canDelete(message)"
                 (deleteRequested)="deleteRequested.emit($event)"
         />
