@@ -1,0 +1,80 @@
+:host {
+    display: block;
+    padding: 8px 12px;
+}
+
+/* Settings panel */
+.settings-panel {
+    background: #232428;
+    border-radius: 8px;
+    padding: 12px;
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.settings-panel h3 {
+    font-size: 13px;
+    margin: 0;
+}
+
+.settings-panel label {
+    font-size: 12px;
+    font-weight: bold;
+}
+
+/* Form fields */
+input, select {
+    width: 100%;
+    box-sizing: border-box;
+    background: #1e1f22;
+    color: white;
+    padding: 8px;
+    border: none;
+    border-radius: 5px;
+    font: inherit;
+}
+
+/* Buttons */
+button {
+    width: 100%;
+    border: none;
+    border-radius: 5px;
+    padding: 8px;
+    color: white;
+    cursor: pointer;
+    font: inherit;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.settings-toggle {
+    background: #404249;
+}
+
+.save-button {
+    background: var(--mario-red);
+}
+
+.delete-button {
+    background: #da373c;
+}
+
+.delete-button:hover:not(:disabled) {
+    background: #a12828;
+}
+
+hr {
+    width: 100%;
+    border: none;
+    border-top: 1px solid #404249;
+}
+
+.error {
+    color: var(--discord-danger);
+    font-size: 12px;
+}

@@ -31,6 +31,20 @@
                 (createRequested)="createChannel($event)"
         />
 
+        <!--Channel settings-->
+        @if (selectedChannel(); as channel) {
+            @if (canModerate()) {
+                <app-channel-settings
+                        [channel]="channel"
+                        [(expanded)]="channelSettingsOpen"
+                        [saving]="savingChannel()"
+                        [error]="channelSettingsError()"
+                        (updateRequested)="updateChannel($event)"
+                        (deleteRequested)="deleteChannel()"
+                />
+            }
+        }
+
         <!--Community invitation management-->
         @if (selectedCommunity() && canModerate()) {
             <app-community-invite
@@ -38,6 +52,34 @@
                     [generating]="generatingInvite()"
                     [error]="inviteError()"
                     (regenerateRequested)="regenerateInvite()"
+            />
+        }
+
+        <!--Community settings-->
+        @if (selectedCommunity(); as community) {
+            @if (isOwner()) {
+                <app-community-settings
+                        [community]="community"
+                        [(expanded)]="communitySettingsOpen"
+                        [saving]="savingCommunity()"
+                        [error]="communitySettingsError()"
+                        (updateRequested)="updateCommunity($event)"
+                        (deleteRequested)="deleteCommunity()"
+                />
+            }
+        }
+
+        <!--Community members-->
+        @if (selectedCommunity() && currentRole()) {
+            <app-member-list
+                    [members]="members()"
+                    [currentUserId]="authService.currentUser()?.id ?? null"
+                    [currentUsername]="authService.currentUser()?.username ?? ''"
+                    [currentRole]="currentRole()"
+                    [saving]="savingMember()"
+                    [error]="memberError()"
+                    (roleChangeRequested)="updateMemberRole($event)"
+                    (kickRequested)="kickMember($event)"
             />
         }
 

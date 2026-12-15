@@ -66,3 +66,6 @@ export interface CreateChannelRequest {
     visibility?: ChannelVisibility;
     position?: number;
 }
+
+export class UpdateChannelRequest {
+}

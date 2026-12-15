@@ -1,0 +1,64 @@
+<button
+        class="members-toggle"
+        (click)="expanded.set(!expanded())">
+    Members ({{ members().length }})
+</button>
+
+@if (expanded()) {
+    <div class="members-panel">
+
+        @if (error()) {
+            <p class="error">{{ error() }}</p>
+        }
+
+        @for (member of members(); track member.user_id) {
+            <div class="member">
+
+                <div class="member-info">
+
+                    <div class="member-avatar">
+                        {{ getMemberName(member).charAt(0).toUpperCase() }}
+                    </div>
+
+                    <div class="member-identity">
+                        <strong>{{ getMemberName(member) }}</strong>
+
+                        <span
+                                class="member-role"
+                                [class.owner]="member.role === 'owner'"
+                                [class.moderator]="member.role === 'moderator'">
+              {{ member.role }}
+            </span>
+                    </div>
+
+                </div>
+
+                <div class="member-actions">
+
+                    @if (canChangeRole(member)) {
+                        <button
+                                class="role-button"
+                                [disabled]="saving()"
+                                (click)="changeRole(member)">
+                            {{ member.role === 'moderator' ? 'Demote' : 'Promote' }}
+                        </button>
+                    }
+
+                    @if (canKick(member)) {
+                        <button
+                                class="kick-button"
+                                [disabled]="saving()"
+                                (click)="kickRequested.emit(member)">
+                            Kick
+                        </button>
+                    }
+
+                </div>
+
+            </div>
+        } @empty {
+            <p>No members found.</p>
+        }
+
+    </div>
+}

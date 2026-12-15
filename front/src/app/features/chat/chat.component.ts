@@ -7,11 +7,12 @@ import {CommunityService} from '../../core/services/community.service';
 import {
     Channel,
     Community,
+    CommunityRole,
     CreateChannelRequest,
     CreateCommunityRequest,
     Member
 } from '../../core/models/community.model';
-import {Message} from '../../core/models/chat.model';
+import {Message, UpdateChannelRequest, UpdateCommunityRequest} from '../../core/models/chat.model';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {RealtimeEvent, RealtimeService} from '../../core/services/realtime.service';
 import {CommunitySidebarComponent} from './components/community-sidebar/community-sidebar.component';
@@ -20,6 +21,9 @@ import {UserPanelComponent} from './components/user-panel/user-panel.component';
 import {MessageListComponent} from './components/message-list/message-list.component';
 import {MessageInputComponent} from './components/message-input/message-input.component';
 import {CommunityInviteComponent} from "./components/community-invite/community-invite.component";
+import {CommunitySettingsComponent} from "./components/community-settings/community-settings.component";
+import {ChannelSettingsComponent} from "./components/channel-settings/channel-settings.component";
+import {MemberListComponent} from "./components/member-list/member-list.component";
 
 @Component({
     selector: 'app-chat',
@@ -31,6 +35,10 @@ import {CommunityInviteComponent} from "./components/community-invite/community-
         MessageListComponent,
         MessageInputComponent,
         CommunityInviteComponent,
+        CommunitySettingsComponent,
+        ChannelSettingsComponent,
+        MemberListComponent,
+
     ],
     templateUrl: './chat.component.html',
     styleUrl: './chat.component.css',
@@ -124,6 +132,23 @@ export class ChatComponent implements OnInit, OnDestroy {
     readonly generatingInvite = signal(false);
     readonly inviteError = signal('');
 
+    //Community settings
+    readonly communitySettingsOpen = signal(false);
+    readonly savingCommunity = signal(false);
+    readonly communitySettingsError = signal('');
+
+    //Check community ownership
+    readonly isOwner = computed(() => this.currentRole() === 'owner');
+
+    //Channel settings
+    readonly channelSettingsOpen = signal(false);
+    readonly savingChannel = signal(false);
+    readonly channelSettingsError = signal('');
+
+    //Member management
+    readonly savingMember = signal(false);
+    readonly memberError = signal('');
+
     ngOnInit(): void {
         //Listen for realtime events
         this.realtimeService.events$
@@ -163,6 +188,16 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Select a community and retrieve its channels
     async selectCommunity(community: Community): Promise<void> {
+        this.memberError.set('');
+
+        //Reset channel settings
+        this.channelSettingsOpen.set(false);
+        this.channelSettingsError.set('');
+
+        //Reset community settings
+        this.communitySettingsOpen.set(false);
+        this.communitySettingsError.set('');
+
         this.inviteError.set('');
 
         //Reset the channel creation form
@@ -235,6 +270,10 @@ export class ChatComponent implements OnInit, OnDestroy {
 
     //Select a channel and retrieve its messages
     async selectChannel(channel: Channel): Promise<void> {
+        //Reset channel settings
+        this.channelSettingsOpen.set(false);
+        this.channelSettingsError.set('');
+
         this.clearTypingUsers();
         const request = ++this.historyRequest;
 
@@ -609,4 +648,230 @@ export class ChatComponent implements OnInit, OnDestroy {
             this.generatingInvite.set(false);
         }
     }
+
+    //Update the selected community
+    async updateCommunity(payload: UpdateCommunityRequest): Promise<void> {
+        const community = this.selectedCommunity();
+
+        if (!community || !this.isOwner() || this.savingCommunity()) return;
+
+        this.savingCommunity.set(true);
+        this.communitySettingsError.set('');
+
+        try {
+            const updated = await firstValueFrom(
+                this.communityService.updateCommunity(community.id, payload)
+            );
+
+            this.communities.update(communities =>
+                communities.map(existing =>
+                    existing.id === updated.id ? updated : existing
+                )
+            );
+
+            if (this.selectedCommunity()?.id === updated.id) {
+                this.selectedCommunity.set(updated);
+                this.communitySettingsOpen.set(false);
+            }
+        } catch {
+            if (this.selectedCommunity()?.id === community.id) {
+                this.communitySettingsError.set('Unable to update community.');
+            }
+        } finally {
+            this.savingCommunity.set(false);
+        }
+    }
+
+    //Delete the selected community
+    async deleteCommunity(): Promise<void> {
+        const community = this.selectedCommunity();
+
+        if (!community || !this.isOwner() || this.savingCommunity()) return;
+
+        //Ask for confirmation before deleting
+        if (!window.confirm(`Are you sure you want to delete ${community.name}?`)) return;
+
+        this.savingCommunity.set(true);
+        this.communitySettingsError.set('');
+
+        try {
+            await firstValueFrom(
+                this.communityService.deleteCommunity(community.id)
+            );
+
+            this.communities.update(communities =>
+                communities.filter(existing => existing.id !== community.id)
+            );
+
+            if (this.selectedCommunity()?.id !== community.id) return;
+
+            this.communitySettingsOpen.set(false);
+
+            const nextCommunity = this.communities()[0];
+
+            if (nextCommunity) {
+                await this.selectCommunity(nextCommunity);
+            } else {
+                ++this.communityRequest;
+                ++this.historyRequest;
+                ++this.unreadRequest;
+
+                this.realtimeService.watchChannel(null);
+                this.clearTypingUsers();
+                this.pendingEvents = [];
+
+                this.selectedCommunity.set(null);
+                this.selectedChannel.set(null);
+                this.channels.set([]);
+                this.messages.set([]);
+                this.members.set([]);
+                this.unreadCounts.set({});
+                this.canJoin.set(false);
+                this.loading.set(false);
+                this.messageContent = '';
+            }
+        } catch {
+            if (this.selectedCommunity()?.id === community.id) {
+                this.communitySettingsError.set('Unable to delete community.');
+            }
+        } finally {
+            this.savingCommunity.set(false);
+        }
+    }
+
+    //Update the selected channel
+    async updateChannel(payload: UpdateChannelRequest): Promise<void> {
+        const channel = this.selectedChannel();
+
+        if (!channel || !this.canModerate() || this.savingChannel()) return;
+
+        this.savingChannel.set(true);
+        this.channelSettingsError.set('');
+
+        try {
+            const updated = await firstValueFrom(
+                this.communityService.updateChannel(channel.id, payload)
+            );
+
+            //Update the channel list
+            this.channels.update(channels =>
+                channels.map(existing =>
+                    existing.id === updated.id ? updated : existing
+                )
+            );
+
+            //Update the selected channel
+            if (this.selectedChannel()?.id === updated.id) {
+                this.selectedChannel.set(updated);
+                this.channelSettingsOpen.set(false);
+            }
+        } catch {
+            if (this.selectedChannel()?.id === channel.id) {
+                this.channelSettingsError.set('Unable to update channel.');
+            }
+        } finally {
+            this.savingChannel.set(false);
+        }
+    }
+
+    //Delete the selected channel
+    async deleteChannel(): Promise<void> {
+        const channel = this.selectedChannel();
+        const community = this.selectedCommunity();
+
+        if (!channel || !community || !this.canModerate() || this.savingChannel()) return;
+
+        //Ask for confirmation before deleting
+        if (!window.confirm(`Are you sure you want to delete #${channel.name}?`)) return;
+
+        this.savingChannel.set(true);
+        this.channelSettingsError.set('');
+
+        try {
+            await firstValueFrom(
+                this.communityService.deleteChannel(channel.id)
+            );
+
+            //Reload the community after deletion
+            if (this.selectedCommunity()?.id === community.id) {
+                await this.selectCommunity(community);
+            }
+        } catch {
+            if (this.selectedChannel()?.id === channel.id) {
+                this.channelSettingsError.set('Unable to delete channel.');
+            }
+        } finally {
+            this.savingChannel.set(false);
+        }
+    }
+
+    //Update a community member's role
+    async updateMemberRole(request: { userId: string; role: CommunityRole; }): Promise<void> {
+        const community = this.selectedCommunity();
+
+        if (!community || !this.isOwner() || this.savingMember()) return;
+
+        this.savingMember.set(true);
+        this.memberError.set('');
+
+        try {
+            const updated = await firstValueFrom(
+                this.communityService.updateMemberRole(
+                    community.id,
+                    request.userId,
+                    request.role
+                )
+            );
+
+            if (this.selectedCommunity()?.id !== community.id) return;
+
+            //Update the member list
+            this.members.update(members =>
+                members.map(member =>
+                    member.user_id === updated.user_id ? updated : member
+                )
+            );
+        } catch {
+            if (this.selectedCommunity()?.id === community.id) {
+                this.memberError.set('Unable to update member role.');
+            }
+        } finally {
+            this.savingMember.set(false);
+        }
+    }
+
+    //Remove a member from the selected community
+    async kickMember(member: Member): Promise<void> {
+        const community = this.selectedCommunity();
+
+        if (!community || !this.canModerate() || this.savingMember()) return;
+
+        if (member.role === 'owner') return;
+        if (member.user_id === this.authService.currentUser()?.id) return;
+        if (!this.isOwner() && member.role !== 'member') return;
+
+        //Ask for confirmation
+        if (!window.confirm(`Remove ${this.getAuthorName(member.user_id)} from the community?`)) return;
+
+        this.savingMember.set(true);
+        this.memberError.set('');
+
+        try {
+            await firstValueFrom(
+                this.communityService.kickMember(community.id, member.user_id)
+            );
+            if (this.selectedCommunity()?.id !== community.id) return;
+            //Remove the member from the local list
+            this.members.update(members =>
+                members.filter(existing => existing.user_id !== member.user_id)
+            );
+        } catch {
+            if (this.selectedCommunity()?.id === community.id) {
+                this.memberError.set('Unable to remove member.');
+            }
+        } finally {
+            this.savingMember.set(false);
+        }
+    }
+
 }

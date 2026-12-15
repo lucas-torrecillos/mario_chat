@@ -2,9 +2,10 @@ import {inject, Injectable} from '@angular/core';
 import {HttpClient, HttpParams} from '@angular/common/http';
 import {Observable} from 'rxjs';
 import {environment} from '../../../environments/environment';
+import {UpdateChannelRequest, UpdateCommunityRequest} from "../models/chat.model";
 import {
     Channel,
-    Community,
+    Community, CommunityRole,
     CreateChannelRequest,
     CreateCommunityRequest,
     InviteCodeResponse,
@@ -73,5 +74,44 @@ export class CommunityService {
     //Generate a new invitation code
     regenerateInvite(communityId: string): Observable<InviteCodeResponse> {
         return this.http.post<InviteCodeResponse>(`${this.baseUrl}/communities/${communityId}/invite/regenerate`, {});
+    }
+
+    //Update a community
+    updateCommunity(communityId: string, payload: UpdateCommunityRequest): Observable<Community> {
+        return this.http.patch<Community>(`${this.baseUrl}/communities/${communityId}`, payload);
+    }
+
+    //Delete a community
+    deleteCommunity(communityId: string): Observable<void> {
+        return this.http.delete<void>(`${this.baseUrl}/communities/${communityId}`);
+    }
+
+    //Update a channel
+    updateChannel(channelId: string, payload: UpdateChannelRequest): Observable<Channel> {
+        return this.http.patch<Channel>(`${this.baseUrl}/channels/${channelId}`, payload);
+    }
+
+    //Delete a channel
+    deleteChannel(channelId: string): Observable<void> {
+        return this.http.delete<void>(`${this.baseUrl}/channels/${channelId}`);
+    }
+
+    //Update the role of a community member
+    updateMemberRole(
+        communityId: string,
+        userId: string,
+        role: CommunityRole
+    ): Observable<Member> {
+        return this.http.patch<Member>(
+            `${this.baseUrl}/communities/${communityId}/members/${userId}/role`,
+            {role}
+        );
+    }
+
+    //Remove a member from a community
+    kickMember(communityId: string, userId: string): Observable<void> {
+        return this.http.delete<void>(
+            `${this.baseUrl}/communities/${communityId}/members/${userId}`
+        );
     }
 }
