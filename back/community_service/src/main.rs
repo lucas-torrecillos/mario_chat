@@ -14,9 +14,8 @@ use community_service::ws::ConnectionHub;
 
 use shared_telemetry::TelemetryGuard;
 
-use std::sync::Arc;
 use shared_auth::JwtValidator;
-
+    
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _guard = init_realtime_telemetry();

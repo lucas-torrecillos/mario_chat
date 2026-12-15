@@ -1,7 +1,8 @@
 # Environment variables
 /.env
 /.env.*
-!.env.example
+/back/.env
+/.env.example
 
 # Rust Targets
 /back/target/
